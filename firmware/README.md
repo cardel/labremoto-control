@@ -120,9 +120,11 @@ falta subir a 921600 (ver `../verificacion/`).
 
 ```bash
 pio run -e esp32dev                 # firmware del ESP32
-pio test -e native                  # 26 pruebas en el PC
+pio test -e native                  # 29 pruebas en el PC
 pio test -e native_float            # las mismas con float, como en el ESP32
 pio run -e native                   # simulador de PC
+pio run -e native_escenario         # ejecutable de paridad con el WebAssembly
+pio run -e uno                      # Arduino Uno, para AVR8js en la página
 python3 herramientas/prueba_punta_a_punta.py            # por un pty
 python3 herramientas/prueba_punta_a_punta.py --stdio    # por stdin/stdout
 cd legacy/anexo-b && make           # compila toto.c y coto.c con el stub
@@ -144,6 +146,22 @@ medidas y lo compara con una simulación hecha en Python con discretización
 exacta por retención de orden cero. Con `MEDIDA IDEAL` las dos coinciden en
 las cinco cifras que lleva el protocolo; con `TESIS` y `CUAD` la diferencia
 es la cuantización de la cuenta (0.2 V) y la ventana de 10 ms.
+
+## Arduino Uno y página web
+
+`src/main_uno.cpp` lleva la misma `lib/labcore` a un ATmega328P de 16 MHz:
+Ts = 1 ms, medida en cuadratura por INT0 (pin 2, A) e INT1 (pin 3, B), PWM de
+10 bits del Timer1 en el pin 9 con u = 20 d - 10 V, protocolo serie a 115200
+baudios. Arranca solo con el experimento de la sección 5.4. Usa 1692 de los
+2048 bytes de RAM y 22 478 bytes de flash; el modelo discreto del servo no
+corre en el Uno, porque vale solo con Ts = 30 us, y la planta queda en `REAL`.
+En AVR8js el paso del lazo tarda como máximo 364 us (`TIEMPOS?`). El método
+de la tesis, que muestrea A en cada periodo, perdería flancos a 1 ms y no se
+usa en el Uno.
+
+`lib/labweb` es una interfaz en C del lazo. Emscripten la compila a
+WebAssembly para la pestaña Servo (`scripts/compilar_wasm.sh`) y el entorno
+`native_escenario` la compila para el PC; `tests/test_wasm.py` compara las dos.
 
 ## Qué queda por probar con el hardware
 

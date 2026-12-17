@@ -41,6 +41,7 @@ def generar(modelos: dict) -> str:
     ami = [[d["A"][i][j] - (1.0 if i == j else 0.0) for j in range(n)] for i in range(n)]
     filas = ",\n    ".join("{" + ", ".join(num(v) for v in f) + "}" for f in ami)
     sat = modelos["saturacion_entrada"]
+    coef, expo = num(modelos["disturbio_coef"]), num(modelos["disturbio_exp"])
     return f"""// GENERADO por scripts/generar_modelo_firmware.py desde web/modelos.json.
 // No se edita a mano: se cambia el modelo en src/labremoto y se regenera.
 //
@@ -64,7 +65,7 @@ const double kC[{n}] = {{{", ".join(num(v) for v in d["C"])}}};
 const double kD = {num(d["D"])};
 const double kZonaMuerta = {num(modelos["zona_muerta"])};    // p. 35
 const double kSatMin = {num(sat[0])}, kSatMax = {num(sat[1])};  // tabla 4
-const double kDistCoef = {num(modelos["disturbio_coef"])}, kDistExp = {num(modelos["disturbio_exp"])};  // ec. (8)
+const double kDistCoef = {coef}, kDistExp = {expo};  // ec. (8)
 
 }}  // namespace servo_gen
 }}  // namespace lab

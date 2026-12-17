@@ -21,6 +21,7 @@ la salida final quede a una cuenta (0.2 V) de la referencia.
 Uso: python3 herramientas/prueba_punta_a_punta.py [--stdio] [--csv DIR]
 Sale con codigo 0 si todas las comprobaciones pasan.
 """
+
 import argparse
 import json
 import os
@@ -30,7 +31,6 @@ import subprocess
 import sys
 import termios
 import time
-
 import warnings
 
 import numpy as np
@@ -59,12 +59,12 @@ class Enlace:
 
     def __init__(self, stdio):
         if stdio:
-            self.p = subprocess.Popen([str(PROGRAMA)], stdin=subprocess.PIPE,
-                                      stdout=subprocess.PIPE, bufsize=0)
+            self.p = subprocess.Popen(
+                [str(PROGRAMA)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0
+            )
             self.fin, self.fout = self.p.stdout.fileno(), self.p.stdin.fileno()
         else:
-            self.p = subprocess.Popen([str(PROGRAMA), "--pty"], stderr=subprocess.PIPE,
-                                      bufsize=0)
+            self.p = subprocess.Popen([str(PROGRAMA), "--pty"], stderr=subprocess.PIPE, bufsize=0)
             linea = self.p.stderr.readline().decode().split()
             assert linea[0] == "PTY", linea
             fd = os.open(linea[1], os.O_RDWR | os.O_NOCTTY)
@@ -102,9 +102,20 @@ class Enlace:
 
 
 def correr(enlace, medida):
-    for o in ("PARO", "PLANTA SIM", f"MEDIDA {medida}", "MODO VELOCIDAD",
-              f"PID {KP} {KI} {KD}", f"REF {REF}", "RETARDO 0", "MUESTRA 10", "AW 0",
-              "ZM 0", "DIST 0", "FILTRO 0"):
+    for o in (
+        "PARO",
+        "PLANTA SIM",
+        f"MEDIDA {medida}",
+        "MODO VELOCIDAD",
+        f"PID {KP} {KI} {KD}",
+        f"REF {REF}",
+        "RETARDO 0",
+        "MUESTRA 10",
+        "AW 0",
+        "ZM 0",
+        "DIST 0",
+        "FILTRO 0",
+    ):
         enlace.orden(o)
     enlace.enviar("INICIO")
     muestras = []
@@ -123,15 +134,18 @@ def correr(enlace, medida):
 
 def referencia(t_ms):
     """Simulacion independiente: ZOH exacta, PID discreto, zona muerta."""
-    A, B, C, D = (np.asarray(m) for m in
-                  __import__("scipy.signal", fromlist=["tf2ss"]).tf2ss(NUM, DEN))
-    Ad, Bd, Cd, Dd, _ = cont2discrete((A, B, C, D), TS, method="zoh")
-    Ad = Ad.tolist(); Bd = [b[0] for b in Bd.tolist()]; Cd = Cd[0].tolist()
+    A, B, C, D = (
+        np.asarray(m) for m in __import__("scipy.signal", fromlist=["tf2ss"]).tf2ss(NUM, DEN)
+    )
+    Ad, Bd, Cd, _, _ = cont2discrete((A, B, C, D), TS, method="zoh")
+    Ad = Ad.tolist()
+    Bd = [b[0] for b in Bd.tolist()]
+    Cd = Cd[0].tolist()
     x = [0.0, 0.0, 0.0]
     integral = 0.0
     e_prev = 0.0
     paso_us = 30
-    pedidos = {int(round(t * 1000)) for t in t_ms}
+    pedidos = {round(t * 1000) for t in t_ms}
     salida = {}
     n = int(DURACION / TS) + 2
     for k in range(n):
@@ -146,7 +160,7 @@ def referencia(t_ms):
             salida[t_us] = (y, u)
         v = 0.0 if -ZONA_MUERTA < u < ZONA_MUERTA else min(SAT_MAX, max(SAT_MIN, u))
         x = [Ad[i][0] * x[0] + Ad[i][1] * x[1] + Ad[i][2] * x[2] + Bd[i] * v for i in range(3)]
-    return np.array([salida[int(round(t * 1000))] for t in t_ms])
+    return np.array([salida[round(t * 1000)] for t in t_ms])
 
 
 def main():
@@ -178,9 +192,11 @@ def main():
         ey = np.abs(y - ref_sim[:, 0])
         eu = np.abs(u - ref_sim[:, 1])
         final = y[t_ms >= 5000].mean()
-        print(f"{medida:6s} muestras={len(m)} final(5-6 s)={final:.4f} V "
-              f"max|y-y_ref|={ey.max():.5f} rms={np.sqrt((ey**2).mean()):.5f} "
-              f"max|u-u_ref|={eu.max():.5f}  [{dur:.2f} s de reloj]  {tiempos}")
+        print(
+            f"{medida:6s} muestras={len(m)} final(5-6 s)={final:.4f} V "
+            f"max|y-y_ref|={ey.max():.5f} rms={np.sqrt((ey**2).mean()):.5f} "
+            f"max|u-u_ref|={eu.max():.5f}  [{dur:.2f} s de reloj]  {tiempos}"
+        )
         if medida == "IDEAL":
             ok &= ey.max() < 1e-3 and eu.max() < 1e-3
         else:
@@ -188,9 +204,14 @@ def main():
         if args.csv:
             d = pathlib.Path(args.csv)
             d.mkdir(parents=True, exist_ok=True)
-            np.savetxt(d / f"escalon_{medida.lower()}.csv",
-                       np.column_stack([m, ref_sim]), delimiter=",", fmt="%.6f",
-                       header="t_ms,ref,y,u,y_referencia,u_referencia", comments="")
+            np.savetxt(
+                d / f"escalon_{medida.lower()}.csv",
+                np.column_stack([m, ref_sim]),
+                delimiter=",",
+                fmt="%.6f",
+                header="t_ms,ref,y,u,y_referencia,u_referencia",
+                comments="",
+            )
     print("RESULTADO:", "PASA" if ok else "FALLA")
     sys.exit(0 if ok else 1)
 
