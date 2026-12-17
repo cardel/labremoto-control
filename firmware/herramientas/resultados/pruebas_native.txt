@@ -1,0 +1,37 @@
+test/test_protocolo/test_main.cpp:87: test_ganancias	[PASSED]
+test/test_protocolo/test_main.cpp:88: test_referencia_y_rangos	[PASSED]
+test/test_protocolo/test_main.cpp:89: test_opciones	[PASSED]
+test/test_protocolo/test_main.cpp:90: test_estado_e_inicio	[PASSED]
+test/test_protocolo/test_main.cpp:91: test_lineas_por_caracter	[PASSED]
+test/test_protocolo/test_main.cpp:92: test_formato_muestra	[PASSED]
+--------------- native:test_protocolo [PASSED] Took 0.48 seconds ---------------
+test/test_pid/test_main.cpp:67: test_proporcional	[PASSED]
+test/test_pid/test_main.cpp:68: test_integral	[PASSED]
+test/test_pid/test_main.cpp:69: test_derivativo	[PASSED]
+test/test_pid/test_main.cpp:70: test_saturacion_sin_y_con_antisaturacion	[PASSED]
+test/test_pid/test_main.cpp:71: test_compensacion_zona_muerta	[PASSED]
+test/test_pid/test_main.cpp:72: test_reinicio	[PASSED]
+------------------ native:test_pid [PASSED] Took 0.27 seconds ------------------
+test/test_planta/test_main.cpp:55: test_ganancia_continua	[PASSED]
+test/test_planta/test_main.cpp:56: test_zona_muerta	[PASSED]
+test/test_planta/test_main.cpp:57: test_tope_por_disturbio	[PASSED]
+test/test_planta/test_main.cpp:58: test_lazo_cerrado_tesis	[PASSED]
+---------------- native:test_planta [PASSED] Took 0.32 seconds ----------------
+test/test_cuadratura/test_main.cpp:58: test_ciclo_positivo_y_negativo	[PASSED]
+test/test_cuadratura/test_main.cpp:59: test_transicion_invalida	[PASSED]
+test/test_cuadratura/test_main.cpp:60: test_signo_y_escala_coinciden_con_la_tesis	[PASSED]
+-------------- native:test_cuadratura [PASSED] Took 0.27 seconds --------------
+test/test_equivalencia/test_main.cpp:179: test_toto_exhaustivo_longitud_10	[PASSED]
+test/test_equivalencia/test_main.cpp:180: test_coto_aleatorio	[PASSED]
+test/test_equivalencia/test_main.cpp:181: test_cadena_aleatoria_sin_filtro	[PASSED]
+test/test_equivalencia/test_main.cpp:182: test_cadena_aleatoria_con_filtro	[PASSED]
+test/test_equivalencia/test_main.cpp:183: test_cadena_codificador_sin_filtro	[PASSED]
+test/test_equivalencia/test_main.cpp:184: test_cadena_codificador_con_filtro	[PASSED]
+test/test_equivalencia/test_main.cpp:185: test_cuentas_extremos_tesis	[PASSED]
+------------- native:test_equivalencia [PASSED] Took 0.50 seconds -------------
+native         test_protocolo     PASSED    00:00:00.480
+native         test_pid           PASSED    00:00:00.271
+native         test_planta        PASSED    00:00:00.316
+native         test_cuadratura    PASSED    00:00:00.271
+native         test_equivalencia  PASSED    00:00:00.498
+================= 26 test cases: 26 succeeded in 00:00:01.835 =================

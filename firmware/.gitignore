@@ -1,0 +1,5 @@
+.pio/
+.vscode/
+legacy/anexo-b/*.o
+legacy/anexo-b/prueba_minima
+__pycache__/

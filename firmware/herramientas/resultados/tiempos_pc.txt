@@ -1,0 +1,21 @@
+Model name:                              AMD Ryzen 7 7435HS
+real = double
+DecodificadorTesis::paso           mediana     1.17 ns   p99     1.68 ns
+DecodificadorCuadratura::flanco    mediana     1.37 ns   p99     1.47 ns
+Pid::paso                          mediana     1.22 ns   p99     1.28 ns
+ModeloServo::paso (RK4)            mediana    20.28 ns   p99    22.79 ns
+Laboratorio::paso SIM+TESIS        mediana    22.33 ns   p99    25.18 ns
+Laboratorio::paso SIM+CUAD         mediana    22.09 ns   p99    24.91 ns
+Laboratorio::paso SIM+IDEAL        mediana    23.73 ns   p99    26.64 ns
+Laboratorio::paso REAL+TESIS       mediana     7.38 ns   p99     8.11 ns
+Protocolo::formatearMuestra        mediana   341.19 ns   p99   355.73 ns
+real = float
+DecodificadorTesis::paso           mediana     1.12 ns   p99     1.44 ns
+DecodificadorCuadratura::flanco    mediana     1.33 ns   p99     1.36 ns
+Pid::paso                          mediana     1.22 ns   p99     1.28 ns
+ModeloServo::paso (RK4)            mediana    21.49 ns   p99    24.07 ns
+Laboratorio::paso SIM+TESIS        mediana    24.11 ns   p99    37.11 ns
+Laboratorio::paso SIM+CUAD         mediana    23.93 ns   p99    28.35 ns
+Laboratorio::paso SIM+IDEAL        mediana    26.15 ns   p99    30.92 ns
+Laboratorio::paso REAL+TESIS       mediana     6.86 ns   p99     7.00 ns
+Protocolo::formatearMuestra        mediana   340.86 ns   p99   357.81 ns

@@ -1,0 +1,44 @@
+# Salida de verifyta (UPPAAL 5.0.0) por escenario
+# Unidad de tiempo 0.1 us. Supuestos: TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10
+
+## n1_tesis_4591Hz: tesis, f = 4591.4 Hz (tabla 4)
+parametros: TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=false, DE=544, HA=1088
+verifyta: License does not cover verifier.
+analitico (no es verifyta): vencido=False, perdido=False, respuesta=110
+
+## n1_tesis_102kHz: tesis, f = 102.4 kHz (1024 ppr a 6000 rpm)
+parametros: TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=false, DE=24, HA=48
+verifyta: License does not cover verifier.
+analitico (no es verifyta): vencido=False, perdido=True, respuesta=110
+
+## n1_cuad_4591Hz: cuadratura con ISR, f = 4591.4 Hz
+parametros: TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=true, DE=544, HA=1088
+verifyta: License does not cover verifier.
+analitico (no es verifyta): vencido=False, perdido=False, respuesta=140
+
+## n1_cuad_102kHz: cuadratura con ISR, f = 102.4 kHz
+parametros: TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=true, DE=24, HA=48
+verifyta: License does not cover verifier.
+analitico (no es verifyta): vencido=True, perdido=True, respuesta=3080
+
+## n0_10ms_115200: muestras cada 10 ms a 115200 baudios
+parametros: P_M=100000, C_SER=200, T_LINEA=36458
+verifyta: License does not cover verifier.
+analitico (no es verifyta): desborde=False, por_muestra=36658
+
+## n0_1ms_115200: muestras cada 1 ms a 115200 baudios
+parametros: P_M=10000, C_SER=200, T_LINEA=36458
+verifyta: License does not cover verifier.
+analitico (no es verifyta): desborde=True, por_muestra=36658
+
+## n0_1ms_921600: muestras cada 1 ms a 921600 baudios
+parametros: P_M=10000, C_SER=200, T_LINEA=4557
+verifyta: License does not cover verifier.
+analitico (no es verifyta): desborde=False, por_muestra=4757
+
+## verifyta no verifico: la licencia instalada no cubre el verificador. Limites calculados en forma analitica.
+C_CTRL maximo con TESIS: 290 (x0.1 us)
+C_CTRL maximo con CUAD a 4591 Hz: 260 (x0.1 us, una ISR por periodo)
+C_ENC maximo con CUAD a 4591 Hz: 543 (x0.1 us)
+C_ENC maximo con CUAD a 102.4 kHz: 23 (x0.1 us)
+f maxima sin perder flancos con TESIS: 16077 Hz (semiperiodo de A mayor que Ts + J)

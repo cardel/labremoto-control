@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE nta PUBLIC '-//Uppaal Team//DTD Flat System 1.6//EN' 'http://www.it.uu.se/research/group/darts/uppaal/flat-1_6.dtd'>
+<nta>
+<declaration>// Nucleo 1 del ESP32: tarea de control periodica (lazo PID cada Ts) y,
+// con medida en cuadratura, la ISR de flancos del codificador.
+// Unidad de tiempo: 0.1 us. Parametros generados por generar_y_verificar.py.
+// Escenario: cuadratura con ISR, f = 102.4 kHz
+const int TS = 300;          // periodo del lazo (tesis: 30 us)
+const int C_CTRL = 100;  // peor tiempo de un paso de control (supuesto)
+const int C_CTRL_MIN = 20;
+const int J = 10;            // retraso de la espera activa en detectar el periodo
+const int C_ENC = 30;    // peor tiempo de la ISR, entrada y salida incluidas (supuesto)
+const int C_ENC_MIN = 10;
+const bool CUAD = true;     // true: ISR por flanco en A y B; false: metodo de la tesis
+const int DE = 24;          // CUAD: separacion minima entre flancos de A o B = 1/(4 f)
+const int HA = 48;          // TESIS: semiperiodo minimo de A = 1/(2 f)
+
+bool pend = false;      // flanco esperando a la ISR
+bool enIsr = false;
+bool trabajo = false;   // hay un paso de control liberado y sin terminar
+bool vencido = false;   // un paso no termino antes del siguiente periodo
+bool perdido = false;   // se perdio (o pudo perderse) un flanco
+int[0,2] cambios = 0;   // TESIS: cambios de A desde la ultima muestra
+
+broadcast chan liberar;
+urgent broadcast chan isrIni, isrFin;</declaration>
+<template>
+<name>Reloj</name>
+<declaration>clock t;</declaration>
+<location id="r0" x="0" y="0"><name x="-20" y="-40">Periodo</name><label kind="invariant" x="-40" y="20">t &lt;= TS</label></location>
+<init ref="r0"/>
+<transition><source ref="r0"/><target ref="r0"/>
+<label kind="guard" x="120" y="-80">t == TS</label>
+<label kind="synchronisation" x="120" y="-60">liberar!</label>
+<label kind="assignment" x="120" y="-40">t = 0, vencido = vencido || trabajo, trabajo = true</label>
+<nail x="100" y="-100"/><nail x="100" y="100"/></transition>
+</template>
+<template>
+<name>Control</name>
+<declaration>clock w, r;
+bool muestreado = false;</declaration>
+<location id="c0" x="0" y="0"><name x="-30" y="-40">Espera</name></location>
+<location id="c1" x="400" y="0"><name x="380" y="-40">Ejecuta</name><label kind="invariant" x="300" y="20">w &lt;= (muestreado ? C_CTRL + J : J)</label></location>
+<location id="c2" x="400" y="400"><name x="380" y="420">Suspendida</name><label kind="invariant" x="380" y="440">w' == 0</label></location>
+<init ref="c0"/>
+<transition><source ref="c0"/><target ref="c1"/>
+<label kind="synchronisation" x="150" y="-30">liberar?</label>
+<label kind="assignment" x="150" y="10">w = 0, r = 0</label></transition>
+<transition><source ref="c1"/><target ref="c1"/>
+<label kind="guard" x="440" y="-140">!muestreado</label>
+<label kind="assignment" x="440" y="-120">muestreado = true,
+perdido = perdido || (!CUAD &amp;&amp; cambios &gt;= 2),
+cambios = 0</label>
+<nail x="420" y="-100"/><nail x="520" y="-100"/></transition>
+<transition><source ref="c1"/><target ref="c0"/>
+<label kind="guard" x="150" y="-160">muestreado &amp;&amp; w &gt;= C_CTRL_MIN</label>
+<label kind="assignment" x="150" y="-140">trabajo = false, muestreado = false</label>
+<nail x="200" y="-120"/></transition>
+<transition><source ref="c1"/><target ref="c2"/>
+<label kind="synchronisation" x="300" y="180">isrIni?</label></transition>
+<transition><source ref="c2"/><target ref="c1"/>
+<label kind="synchronisation" x="460" y="180">isrFin?</label>
+<nail x="480" y="200"/></transition>
+</template>
+<template>
+<name>IsrCodificador</name>
+<declaration>clock y;</declaration>
+<location id="i0" x="0" y="0"><name x="-20" y="-40">Libre</name></location>
+<location id="i1" x="400" y="0"><name x="380" y="-40">Corre</name><label kind="invariant" x="380" y="20">y &lt;= C_ENC</label></location>
+<init ref="i0"/>
+<transition><source ref="i0"/><target ref="i1"/>
+<label kind="guard" x="150" y="-60">pend</label>
+<label kind="synchronisation" x="150" y="-40">isrIni!</label>
+<label kind="assignment" x="150" y="-20">y = 0, enIsr = true</label></transition>
+<transition><source ref="i1"/><target ref="i0"/>
+<label kind="guard" x="150" y="80">y &gt;= C_ENC_MIN</label>
+<label kind="synchronisation" x="150" y="100">isrFin!</label>
+<label kind="assignment" x="150" y="120">pend = false, enIsr = false</label>
+<nail x="200" y="80"/></transition>
+</template>
+<template>
+<name>Codificador</name>
+<declaration>clock x;</declaration>
+<location id="f0" x="0" y="0"><name x="-20" y="-40">Gira</name></location>
+<init ref="f0"/>
+<transition><source ref="f0"/><target ref="f0"/>
+<label kind="guard" x="120" y="-100">CUAD &amp;&amp; x &gt;= DE</label>
+<label kind="assignment" x="120" y="-80">perdido = perdido || pend, pend = true, x = 0</label>
+<nail x="100" y="-120"/><nail x="400" y="-120"/></transition>
+<transition><source ref="f0"/><target ref="f0"/>
+<label kind="guard" x="120" y="80">!CUAD &amp;&amp; x &gt;= HA</label>
+<label kind="assignment" x="120" y="100">perdido = perdido || cambios &gt;= 1, cambios = (cambios &lt; 2 ? cambios + 1 : 2), x = 0</label>
+<nail x="100" y="120"/><nail x="400" y="120"/></transition>
+</template>
+<system>system Reloj, Control, IsrCodificador, Codificador;</system>
+<queries>
+<query><formula>A[] !vencido</formula><comment>El paso de control (PID) termina siempre antes del siguiente periodo Ts.</comment></query>
+<query><formula>A[] !perdido</formula><comment>No se pierde ningun flanco del codificador.</comment></query>
+<query><formula>A[] not deadlock</formula><comment>Sin bloqueos.</comment></query>
+<query><formula>sup{Control.Ejecuta || Control.Suspendida}: Control.r</formula><comment>Peor tiempo de respuesta del paso de control (0.1 us).</comment></query>
+</queries>
+</nta>

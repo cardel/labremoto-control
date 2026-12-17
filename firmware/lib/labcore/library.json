@@ -1,0 +1,6 @@
+{
+  "name": "labcore",
+  "version": "0.1.0",
+  "description": "Logica portable del laboratorio remoto: decodificacion del codificador (metodo de la tesis 2010 y cuadratura), PID, modelo del servo y protocolo serie",
+  "build": { "flags": "-std=gnu++17" }
+}

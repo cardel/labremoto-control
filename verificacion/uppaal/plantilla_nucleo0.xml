@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE nta PUBLIC '-//Uppaal Team//DTD Flat System 1.6//EN' 'http://www.it.uu.se/research/group/darts/uppaal/flat-1_6.dtd'>
+<nta>
+<declaration>// Nucleo 0 del ESP32: tarea serie. La tarea de control (nucleo 1) deja una
+// muestra en una cola sin bloqueo cada P_M; la tarea serie la formatea y la
+// escribe en la UART, que la transmite en T_LINEA. Si la cola esta llena la
+// muestra se pierde. Unidad: 0.1 us.
+// Escenario: @ESCENARIO@
+const int P_M = @P_M@;          // periodo de muestras (orden MUESTRA)
+const int C_SER = @C_SER@;      // formatear una linea (supuesto)
+const int T_LINEA = @T_LINEA@;  // 42 bytes x 10 bits / baudios
+const int DORMIR = 10000;       // vTaskDelay(1) con tick de 1 ms
+const int CAP = 64;             // ColaSpsc&lt;Muestra, 64&gt;
+
+int[0,CAP] cola = 0;
+bool desborde = false;
+urgent chan ya;</declaration>
+<template>
+<name>Productor</name>
+<declaration>clock p;</declaration>
+<location id="p0" x="0" y="0"><name x="-20" y="-40">Periodo</name><label kind="invariant" x="-40" y="20">p &lt;= P_M</label></location>
+<init ref="p0"/>
+<transition><source ref="p0"/><target ref="p0"/>
+<label kind="guard" x="120" y="-60">p == P_M</label>
+<label kind="assignment" x="120" y="-40">p = 0, desborde = desborde || cola == CAP, cola = (cola &lt; CAP ? cola + 1 : CAP)</label>
+<nail x="100" y="-100"/><nail x="100" y="100"/></transition>
+</template>
+<template>
+<name>Serie</name>
+<declaration>clock s;</declaration>
+<location id="s0" x="0" y="0"><name x="-30" y="-40">Duerme</name><label kind="invariant" x="-40" y="20">s &lt;= DORMIR</label></location>
+<location id="s1" x="400" y="0"><name x="380" y="-40">Revisa</name><committed/></location>
+<location id="s2" x="800" y="0"><name x="780" y="-40">Formatea</name><label kind="invariant" x="780" y="20">s &lt;= C_SER</label></location>
+<location id="s3" x="800" y="400"><name x="780" y="420">Transmite</name><label kind="invariant" x="780" y="440">s &lt;= T_LINEA</label></location>
+<init ref="s0"/>
+<transition><source ref="s0"/><target ref="s1"/><label kind="guard" x="150" y="-40">s == DORMIR</label></transition>
+<transition><source ref="s1"/><target ref="s0"/><label kind="guard" x="150" y="40">cola == 0</label><label kind="assignment" x="150" y="60">s = 0</label><nail x="200" y="60"/></transition>
+<transition><source ref="s1"/><target ref="s2"/><label kind="guard" x="550" y="-40">cola &gt; 0</label><label kind="assignment" x="550" y="-20">s = 0, cola--</label></transition>
+<transition><source ref="s2"/><target ref="s3"/><label kind="guard" x="820" y="180">s == C_SER</label><label kind="assignment" x="820" y="200">s = 0</label></transition>
+<transition><source ref="s3"/><target ref="s1"/><label kind="guard" x="500" y="220">s == T_LINEA</label></transition>
+</template>
+<system>system Productor, Serie;</system>
+<queries>
+<query><formula>A[] !desborde</formula><comment>No se pierden muestras en la cola hacia el puerto serie.</comment></query>
+<query><formula>A[] not deadlock</formula><comment>Sin bloqueos.</comment></query>
+<query><formula>sup: cola</formula><comment>Ocupacion maxima de la cola.</comment></query>
+</queries>
+</nta>

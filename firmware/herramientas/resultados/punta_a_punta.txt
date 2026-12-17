@@ -1,0 +1,5 @@
+firmware: E modo=VELOCIDAD planta=SIM medida=TESIS kp=0.03 ki=0.25 kd=0 ref=0 retardo=0 ts_us=30 muestra_ms=10 filtro=0 aw=0 zm=0 dist=0
+IDEAL  muestras=601 final(5-6 s)=0.9967 V max|y-y_ref|=0.00000 rms=0.00000 max|u-u_ref|=0.00000  [0.02 s de reloj]  T trabajo_max_us=26.750 vencidos=0 errores_cuad=0 muestras_perdidas=0
+TESIS  muestras=601 final(5-6 s)=0.9980 V max|y-y_ref|=0.19087 rms=0.07855 max|u-u_ref|=0.00748  [0.02 s de reloj]  T trabajo_max_us=4.418 vencidos=0 errores_cuad=0 muestras_perdidas=0
+CUAD   muestras=601 final(5-6 s)=0.9970 V max|y-y_ref|=0.05774 rms=0.02134 max|u-u_ref|=0.00323  [0.02 s de reloj]  T trabajo_max_us=3.887 vencidos=0 errores_cuad=0 muestras_perdidas=0
+RESULTADO: PASA
