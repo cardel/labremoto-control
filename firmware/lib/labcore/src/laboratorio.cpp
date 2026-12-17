@@ -18,6 +18,13 @@ void Laboratorio::configurar(const ConfigLab& c) {
   const int32_t divisor = static_cast<int32_t>(c_.periodoResetUs / 2000);
   tesis_.fijarDivisor(divisor);
   cuad_.fijarDivisor(divisor);
+#ifdef LAB_SIN_MOTOR
+  c_.modeloSim = ModeloSim::Identificado;
+#else
+  motor_.fijarRetardo(c_.retardoMotor);
+  motor_.fijarDisturbio(c_.disturbio);
+#endif
+  fijarPulsos();
   retardoUs_ = c_.retardo > 0 ? static_cast<uint64_t>(c_.retardo * static_cast<real>(1e6)) : 0;
   tesis_.usarFiltro(c_.filtroSentido);
 }
@@ -42,6 +49,19 @@ void Laboratorio::aplicar(const Comando& cmd) {
     case Comando::ZonaMuerta: c.pid.zonaMuerta = cmd.v[0]; break;
     case Comando::Disturbio: c.disturbio = cmd.v[0]; break;
     case Comando::PeriodoMuestra: c.periodoMuestraUs = static_cast<uint32_t>(cmd.v[0] * 1000); break;
+    // Cambiar de planta o de codificador rehace la configuracion entera.
+    case Comando::FijarModeloSim:
+      c.modeloSim = static_cast<ModeloSim>(cmd.i);
+      configurar(c);
+      return;
+    case Comando::Pulsos:
+      c.pulsosVuelta = static_cast<uint32_t>(cmd.v[0]);
+      configurar(c);
+      return;
+    case Comando::RetardoMotor:
+      c.retardoMotor = cmd.i != 0;
+      configurar(c);
+      return;
     case Comando::Inicio: iniciar(); return;
     case Comando::Paro: parar(); return;
     default: return;
@@ -52,6 +72,9 @@ void Laboratorio::aplicar(const Comando& cmd) {
   PidConfig pc = c_.pid;
   pid_.configurar(pc);
   modelo_.fijarDisturbio(c_.disturbio);
+#ifndef LAB_SIN_MOTOR
+  motor_.fijarDisturbio(c_.disturbio);
+#endif
   tesis_.usarFiltro(c_.filtroSentido);
   retardoUs_ = c_.retardo > 0 ? static_cast<uint64_t>(c_.retardo * static_cast<real>(1e6)) : 0;
 }
@@ -61,6 +84,9 @@ void Laboratorio::iniciar() {
   pid_.reiniciar();
   modelo_.reiniciar();
   codVirtual_.reiniciar();
+#ifndef LAB_SIN_MOTOR
+  motor_.reiniciar();
+#endif
   tesis_.reiniciar();
   cuad_.reiniciar(codVirtual_.a(), codVirtual_.b());
   rPrev_ = 0;
@@ -71,12 +97,51 @@ void Laboratorio::iniciar() {
   corriendo_ = true;
 }
 
+bool Laboratorio::usaMotor() const {
+#ifdef LAB_SIN_MOTOR
+  return false;
+#else
+  return c_.modeloSim == ModeloSim::Motor;
+#endif
+}
+
+void Laboratorio::fijarPulsos() {
+  if (c_.pulsosVuelta == 0) c_.pulsosVuelta = 1024;
+  const real p = static_cast<real>(c_.pulsosVuelta);
+  escalaPulsos_ = static_cast<real>(1024) / p;
+  codVirtual_.fijarHzPorVoltio(static_cast<real>(500) * p / static_cast<real>(1024));
+#ifndef LAB_SIN_MOTOR
+  motor_.fijarPulsos(c_.pulsosVuelta);
+#endif
+}
+
+real Laboratorio::velocidadModelo() const {
+#ifndef LAB_SIN_MOTOR
+  if (usaMotor()) return motor_.salida();
+#endif
+  return modelo_.salida();
+}
+
+real Laboratorio::corrienteModelo() const {
+#ifndef LAB_SIN_MOTOR
+  if (usaMotor()) return motor_.corriente();
+#endif
+  return 0;
+}
+
 real Laboratorio::paso(int aHw, int bHw) {
   hayMuestra_ = false;
   if (!corriendo_) return 0;
   const bool sim = c_.planta == Planta::Simulada;
-  int a = sim ? codVirtual_.a() : aHw;
-  int b = sim ? codVirtual_.b() : bHw;
+  const bool motor = sim && usaMotor();
+  int a = aHw, b = bHw;
+  if (sim) {
+#ifndef LAB_SIN_MOTOR
+    if (motor) { a = motor_.a(); b = motor_.b(); }
+    else
+#endif
+    { a = codVirtual_.a(); b = codVirtual_.b(); }
+  }
   int r = reloj_.valor(k_);
   bool flancoReset = (r == 1 && rPrev_ == 0);
   rPrev_ = r;
@@ -94,9 +159,11 @@ real Laboratorio::paso(int aHw, int bHw) {
       yVel = cuad_.velocidad();
       break;
     case Medida::Ideal:
-      yVel = sim ? modelo_.salida() : 0;
+      yVel = sim ? velocidadModelo() : 0;
       break;
   }
+  // Con 1024 pulsos la escala es 1 y la lectura queda igual a la del anexo B.
+  if (c_.medida != Medida::Ideal && c_.pulsosVuelta != 1024) yVel *= escalaPulsos_;
   pos_ += yVel * ts_;  // integrador por software (tesis, 4.3.2.4.4)
   y_ = (c_.modo == Modo::Posicion) ? pos_ : yVel;
 
@@ -110,7 +177,11 @@ real Laboratorio::paso(int aHw, int bHw) {
     u_ = pid_.paso(ref, y_);
   }
 
-  if (sim) {
+  if (motor) {
+#ifndef LAB_SIN_MOTOR
+    motor_.paso(u_);
+#endif
+  } else if (sim) {
     modelo_.paso(u_);
     codVirtual_.paso(modelo_.salida(), ts_);
   }

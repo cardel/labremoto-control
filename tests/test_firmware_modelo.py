@@ -1,8 +1,9 @@
 """El firmware usa los coeficientes discretos que exporta Python.
 
 La cadena es src/labremoto -> web/modelos.json (test_web.py comprueba que el
-archivo está al día) -> firmware/lib/labcore/src/modelo_servo_generado.h.
-Si alguien cambia el modelo y no regenera el encabezado, esta prueba falla.
+archivo está al día) -> firmware/lib/labcore/src/modelo_servo_generado.h y
+modelo_motor_generado.h. Si alguien cambia un modelo y no regenera los
+encabezados, estas pruebas fallan.
 """
 
 import importlib.util
@@ -10,12 +11,18 @@ import json
 import re
 from pathlib import Path
 
-from labremoto import modelos
+from labremoto import modelos, motor
 from labremoto.planta import ModeloDiscreto
 
 RAIZ = Path(__file__).resolve().parents[1]
 GUION = RAIZ / "scripts" / "generar_modelo_firmware.py"
 ENCABEZADO = RAIZ / "firmware" / "lib" / "labcore" / "src" / "modelo_servo_generado.h"
+ENCABEZADO_MOTOR = ENCABEZADO.with_name("modelo_motor_generado.h")
+
+
+def _arreglo(texto, nombre):
+    bloque = re.search(rf"{nombre}\[[^=]*= \{{(.*?)\}};", texto, re.S).group(1)
+    return [float(x) for x in re.findall(r"-?\d[\d.e+-]*", bloque.replace("{", " "))]
 
 
 def _generador():
@@ -25,10 +32,11 @@ def _generador():
     return mod
 
 
-def test_encabezado_al_dia():
+def test_encabezados_al_dia():
     gen = _generador()
-    esperado = gen.generar(json.loads((RAIZ / "web" / "modelos.json").read_text(encoding="utf-8")))
-    assert ENCABEZADO.read_text(encoding="utf-8") == esperado
+    datos = json.loads((RAIZ / "web" / "modelos.json").read_text(encoding="utf-8"))
+    assert ENCABEZADO.read_text(encoding="utf-8") == gen.generar(datos)
+    assert ENCABEZADO_MOTOR.read_text(encoding="utf-8") == gen.generar_motor(datos)
 
 
 def test_comprobar_detecta_desincronizacion(tmp_path, monkeypatch, capsys):
@@ -36,6 +44,7 @@ def test_comprobar_detecta_desincronizacion(tmp_path, monkeypatch, capsys):
     falso = tmp_path / "modelo.h"
     falso.write_text("// otro modelo\n", encoding="utf-8")
     monkeypatch.setattr(gen, "DESTINO", falso)
+    monkeypatch.setattr(gen, "DESTINO_MOTOR", tmp_path / "motor.h")
     monkeypatch.setattr(gen, "RAIZ", tmp_path)
     monkeypatch.setattr("sys.argv", ["generar", "--comprobar"])
     assert gen.main() == 1
@@ -62,3 +71,18 @@ def test_coeficientes_del_encabezado_son_los_de_python():
     assert arreglo("kC") == list(d.C)
     # Término en s negativo, como en la p. 37.
     assert modelos.servo_velocidad().num[1] < 0
+
+
+def test_coeficientes_del_motor_son_los_de_python():
+    texto = ENCABEZADO_MOTOR.read_text(encoding="utf-8")
+    dm = motor.DiscretoMotor.desde(motor.parametros_ajustados(), modelos.PERIODO_MUESTREO_S)
+    ami = _arreglo(texto, "kAmI")
+    for i in range(4):
+        for j in range(4):
+            assert ami[4 * i + j] + (1.0 if i == j else 0.0) == dm.A[i][j]
+    assert _arreglo(texto, "kBu") == list(dm.Bu)
+    assert _arreglo(texto, "kBf") == list(dm.Bf)
+    assert _arreglo(texto, "kC") == list(dm.C)
+    assert f"kRetardoMuestras = {dm.retardo_muestras};" in texto
+    p = motor.parametros_ajustados()
+    assert f"kKa = {p.ka!r};" in texto and f"kImax = {p.imax!r};" in texto

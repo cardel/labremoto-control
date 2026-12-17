@@ -11,6 +11,11 @@ namespace {
 const char* const kModos[] = {"ABIERTO", "VELOCIDAD", "POSICION"};
 const char* const kPlantas[] = {"REAL", "SIM"};
 const char* const kMedidas[] = {"TESIS", "CUAD", "IDEAL"};
+// El Arduino Uno (LAB_SIN_MOTOR) no lleva el motor ni estas ordenes: sus
+// cadenas viven en la RAM de 2 KB y le quitarian pila.
+#ifndef LAB_SIN_MOTOR
+const char* const kModelos[] = {"IDENT", "MOTOR"};
+#endif
 
 // Separa la linea en palabras (in situ). Devuelve cuantas hay.
 int partir(char* s, char** tok, int max) {
@@ -147,6 +152,22 @@ bool Protocolo::interpretar(const char* linea, Comando& cmd, ConfigLab& s,
     uint8_t i; if (!opcion(Comando::FijarMedida, kMedidas, 3, i)) return false;
     s.medida = static_cast<Medida>(i); return true;
   }
+#ifndef LAB_SIN_MOTOR
+  if (strcmp(o, "MODELO") == 0) {
+    uint8_t i; if (!opcion(Comando::FijarModeloSim, kModelos, 2, i)) return false;
+    s.modeloSim = static_cast<ModeloSim>(i); return true;
+  }
+  if (strcmp(o, "RETMOTOR") == 0) return bandera(Comando::RetardoMotor, s.retardoMotor);
+  if (strcmp(o, "PPR") == 0) {
+    real v;
+    if (nt != 2 || !numero(tok[1], v) || v < 1 || v > 4096 || v != static_cast<real>(static_cast<int>(v))) {
+      snprintf(resp, n, "ERR PPR espera 1 a 4096"); return false;
+    }
+    cmd.tipo = Comando::Pulsos; cmd.v[0] = v; s.pulsosVuelta = static_cast<uint32_t>(v);
+    snprintf(resp, n, "OK PPR");
+    return true;
+  }
+#endif
   if (strcmp(o, "FILTRO") == 0) return bandera(Comando::Filtro, s.filtroSentido);
   if (strcmp(o, "AW") == 0) return bandera(Comando::Antisaturacion, s.pid.antisaturacion);
   if (strcmp(o, "INICIO") == 0 && nt == 1) { cmd.tipo = Comando::Inicio; snprintf(resp, n, "OK INICIO"); return true; }
@@ -157,7 +178,7 @@ bool Protocolo::interpretar(const char* linea, Comando& cmd, ConfigLab& s,
     return true;
   }
   if (strcmp(o, "ESTADO?") == 0 && nt == 1) {
-    snprintf(resp, n,
+    int k = snprintf(resp, n,
              "E modo=%s planta=%s medida=%s kp=%g ki=%g kd=%g ref=%g retardo=%g "
              "ts_us=%u muestra_ms=%g filtro=%d aw=%d zm=%g dist=%g",
              kModos[static_cast<int>(s.modo)], kPlantas[static_cast<int>(s.planta)],
@@ -167,6 +188,13 @@ bool Protocolo::interpretar(const char* linea, Comando& cmd, ConfigLab& s,
              static_cast<unsigned>(s.tsUs), s.periodoMuestraUs / 1000.0,
              s.filtroSentido ? 1 : 0, s.pid.antisaturacion ? 1 : 0,
              static_cast<double>(s.pid.zonaMuerta), static_cast<double>(s.disturbio));
+#ifndef LAB_SIN_MOTOR
+    if (k > 0 && static_cast<size_t>(k) < n)
+      snprintf(resp + k, n - k, " sim=%s ppr=%u", kModelos[static_cast<int>(s.modeloSim)],
+               static_cast<unsigned>(s.pulsosVuelta));
+#else
+    (void)k;
+#endif
     return true;
   }
   snprintf(resp, n, "ERR orden desconocida: %s", o);

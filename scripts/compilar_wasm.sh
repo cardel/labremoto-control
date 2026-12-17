@@ -18,7 +18,7 @@ em++ -O2 -std=c++17 -Wall -Wextra \
   "$fw/labcore/src/laboratorio.cpp" "$fw/labweb/src/api_lab.cpp" \
   -sMODULARIZE=1 -sEXPORT_NAME=crearLabServo -sSINGLE_FILE=1 \
   -sENVIRONMENT=web,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
-  -sEXPORTED_FUNCTIONS='["_lab_reiniciar","_lab_fijar_ganancias","_lab_fijar_referencia","_lab_fijar_modo","_lab_fijar_medida","_lab_fijar_ventana_us","_lab_fijar_antisaturacion","_lab_fijar_filtro_sentido","_lab_simular","_lab_t","_lab_r","_lab_y","_lab_u","_lab_v","_lab_errores_cuadratura"]' \
+  -sEXPORTED_FUNCTIONS='["_lab_reiniciar","_lab_fijar_ganancias","_lab_fijar_referencia","_lab_fijar_modo","_lab_fijar_medida","_lab_fijar_ventana_us","_lab_fijar_modelo","_lab_fijar_pulsos","_lab_fijar_retardo_motor","_lab_fijar_antisaturacion","_lab_fijar_filtro_sentido","_lab_simular","_lab_t","_lab_r","_lab_y","_lab_u","_lab_v","_lab_i","_lab_errores_cuadratura"]' \
   -sEXPORTED_RUNTIME_METHODS='["HEAPF64"]' \
   -o "$raiz/web/wasm/labservo.js"
 echo "escrito web/wasm/labservo.js ($(wc -c <"$raiz/web/wasm/labservo.js") bytes, $(emcc --version | head -1 | cut -d' ' -f10))"

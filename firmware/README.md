@@ -65,6 +65,23 @@ de hasta 10, la salida queda limitada a `7.09 x^-1.13` (ecuación 8). El
 codificador virtual genera A y B a partir de esa velocidad. El modelo solo
 vale con `Ts` = 30 us: con otro periodo la planta queda en `REAL`.
 
+### Motor con freno dentro del ESP32
+
+`MODELO MOTOR` cambia la planta simulada por el motor físico de
+`src/labremoto/motor.py` (`lib/labcore/src/planta_motor.h`): armadura, rotor,
+reductor de 30 a 1, resorte y volante de carga, con cuatro estados. Los
+coeficientes salen de `lib/labcore/src/modelo_motor_generado.h`, que el mismo
+guion escribe desde `web/modelos.json`. En cada periodo la entrada pasa por la
+zona muerta y la saturación, espera en una cola de 2862 periodos (86 ms, el
+retardo del ajuste; `RETMOTOR 0` lo quita), la tensión de armadura se recorta
+a la que deja la corriente en 2 A y el freno resta un par proporcional a la
+velocidad del motor. El codificador genera A y B desde el ángulo del eje de
+salida con los pulsos por vuelta de `PPR` (1024 por defecto); la lectura del
+contador y de la cuadratura se multiplica por 1024 / PPR para conservar la
+escala de la tesis. La cola ocupa 11 KB en `float`: con el motor el ESP32 usa
+37 608 bytes de RAM (11.5 %) y 314 245 de flash (24 %). El Uno se compila con
+`LAB_SIN_MOTOR` y no lleva ni el motor ni sus órdenes.
+
 ## Reparto en el ESP32
 
 - Núcleo 1: tarea de control de máxima prioridad con espera activa sobre
@@ -106,9 +123,12 @@ punto decimal. Cada orden recibe `OK <orden>` o `ERR <motivo>`.
 | `AW 0\|1` | Antisaturación del integrador |
 | `ZM <v>` | Compensación de zona muerta sumada a la acción |
 | `DIST <x>` | Disturbio de 0 a 10 (solo planta simulada) |
+| `MODELO IDENT\|MOTOR` | Planta simulada: ec. (7) o motor con freno (no existe en el Uno) |
+| `PPR <n>` | Pulsos por vuelta del codificador, de 1 a 4096 (no existe en el Uno) |
+| `RETMOTOR 0\|1` | Retardo de entrada del motor (no existe en el Uno) |
 | `MUESTRA <ms>` | Periodo de las muestras, de 1 a 1000 ms |
 | `INICIO`, `PARO` | Arranca (reinicia estados y tiempo) o detiene el lazo |
-| `ESTADO?` | Responde `E modo=... planta=... medida=... kp=...` |
+| `ESTADO?` | Responde `E modo=... planta=... medida=... kp=... sim=... ppr=...` |
 | `TIEMPOS?` | Responde `T trabajo_max_us=... vencidos=... errores_cuad=... muestras_perdidas=...` |
 
 Mientras corre, el equipo envía `M <t_ms> <ref> <y> <u>` cada periodo de
@@ -152,10 +172,14 @@ es la cuantización de la cuenta (0.2 V) y la ventana de 10 ms.
 `src/main_uno.cpp` lleva la misma `lib/labcore` a un ATmega328P de 16 MHz:
 Ts = 1 ms, medida en cuadratura por INT0 (pin 2, A) e INT1 (pin 3, B), PWM de
 10 bits del Timer1 en el pin 9 con u = 20 d - 10 V, protocolo serie a 115200
-baudios. Arranca solo con el experimento de la sección 5.4. Usa 1692 de los
-2048 bytes de RAM y 22 478 bytes de flash; el modelo discreto del servo no
+baudios. Arranca solo con el experimento de la sección 5.4. Usa 1714 de los
+2048 bytes de RAM y 22 336 bytes de flash; con las órdenes del motor llegaba a
+1774 bytes y la pila desbordaba en AVR8js (las muestras salían corruptas), por
+eso `LAB_SIN_MOTOR` las deja fuera; el modelo discreto del servo no
 corre en el Uno, porque vale solo con Ts = 30 us, y la planta queda en `REAL`.
-En AVR8js el paso del lazo tarda como máximo 364 us (`TIEMPOS?`). El método
+En AVR8js el paso del lazo tarda como máximo 364 us (`TIEMPOS?`). En la
+página los pines 2 y 3 los mueve el codificador del motor simulado en
+JavaScript (1024 pulsos por vuelta) o, si se elige, el modelo identificado. El método
 de la tesis, que muestrea A en cada periodo, perdería flancos a 1 ms y no se
 usa en el Uno.
 

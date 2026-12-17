@@ -7,7 +7,7 @@
 namespace {
 
 lab::ConfigLab g_config;
-std::vector<double> g_t, g_r, g_y, g_u, g_v;
+std::vector<double> g_t, g_r, g_y, g_u, g_v, g_i;
 unsigned g_errores = 0;
 
 }  // namespace
@@ -39,6 +39,14 @@ void lab_fijar_medida(int medida) {
 
 void lab_fijar_ventana_us(unsigned us) { g_config.periodoResetUs = us >= 2000 ? us : 2000; }
 
+void lab_fijar_modelo(int modelo) {
+  g_config.modeloSim = modelo == 1 ? lab::ModeloSim::Motor : lab::ModeloSim::Identificado;
+}
+
+void lab_fijar_pulsos(unsigned pulsos) { g_config.pulsosVuelta = pulsos >= 1 ? pulsos : 1024; }
+
+void lab_fijar_retardo_motor(int activo) { g_config.retardoMotor = activo != 0; }
+
 void lab_fijar_antisaturacion(int activa) { g_config.pid.antisaturacion = activa != 0; }
 
 void lab_fijar_filtro_sentido(int activo) { g_config.filtroSentido = activo != 0; }
@@ -53,9 +61,9 @@ int lab_simular(double duracion, int cada, double t_dist, double x_dist) {
   const double ts = c.tsUs * 1e-6;
   const long n = static_cast<long>(duracion / ts + 0.5) + 1;
   const long kDist = x_dist > 0 ? static_cast<long>(t_dist / ts + 0.5) : n;
-  g_t.clear(); g_r.clear(); g_y.clear(); g_u.clear(); g_v.clear();
+  g_t.clear(); g_r.clear(); g_y.clear(); g_u.clear(); g_v.clear(); g_i.clear();
   const size_t m = static_cast<size_t>(n / cada + 1);
-  g_t.reserve(m); g_r.reserve(m); g_y.reserve(m); g_u.reserve(m); g_v.reserve(m);
+  g_t.reserve(m); g_r.reserve(m); g_y.reserve(m); g_u.reserve(m); g_v.reserve(m); g_i.reserve(m);
   lab::Comando dist;
   dist.tipo = lab::Comando::Disturbio;
   dist.v[0] = static_cast<lab::real>(x_dist);
@@ -63,7 +71,8 @@ int lab_simular(double duracion, int cada, double t_dist, double x_dist) {
     if (k == kDist) L.aplicar(dist);
     // La referencia y la velocidad del modelo se leen antes del paso, que
     // es cuando las usa el PID.
-    const double v = static_cast<double>(L.modelo().salida());
+    const double v = static_cast<double>(L.velocidadModelo());
+    const double i = static_cast<double>(L.corrienteModelo());
     const double u = static_cast<double>(L.paso(0, 0));
     if (k % cada == 0) {
       g_t.push_back(k * ts);
@@ -71,6 +80,7 @@ int lab_simular(double duracion, int cada, double t_dist, double x_dist) {
       g_y.push_back(static_cast<double>(L.y()));
       g_u.push_back(u);
       g_v.push_back(v);
+      g_i.push_back(i);
     }
   }
   g_errores = L.erroresCuadratura();
@@ -82,6 +92,7 @@ const double* lab_r(void) { return g_r.data(); }
 const double* lab_y(void) { return g_y.data(); }
 const double* lab_u(void) { return g_u.data(); }
 const double* lab_v(void) { return g_v.data(); }
+const double* lab_i(void) { return g_i.data(); }
 unsigned lab_errores_cuadratura(void) { return g_errores; }
 
 }  // extern "C"

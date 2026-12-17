@@ -20,6 +20,12 @@ void lab_fijar_modo(int modo);
 void lab_fijar_medida(int medida);
 // Periodo de la ventana del contador, en microsegundos (10000 = 100 Hz).
 void lab_fijar_ventana_us(unsigned us);
+// 0 modelo identificado de la ec. (7), 1 motor fisico con freno.
+void lab_fijar_modelo(int modelo);
+// Pulsos por vuelta del codificador (1024 en el CB-1024L).
+void lab_fijar_pulsos(unsigned pulsos);
+// Retardo de entrada del motor ajustado a la ec. (7): 1 activo, 0 sin el.
+void lab_fijar_retardo_motor(int activo);
 void lab_fijar_antisaturacion(int activa);
 void lab_fijar_filtro_sentido(int activo);
 
@@ -29,12 +35,14 @@ void lab_fijar_filtro_sentido(int activo);
 int lab_simular(double duracion, int cada, double t_dist, double x_dist);
 
 // Arreglos de la ultima simulacion: tiempo [s], referencia, salida medida
-// (velocidad o posicion), accion de control [V] y velocidad del modelo [V].
+// (velocidad o posicion), accion de control [V], velocidad del modelo [V] y
+// corriente de armadura del motor [A] (0 con el modelo identificado).
 const double* lab_t(void);
 const double* lab_r(void);
 const double* lab_y(void);
 const double* lab_u(void);
 const double* lab_v(void);
+const double* lab_i(void);
 unsigned lab_errores_cuadratura(void);
 
 #ifdef __cplusplus

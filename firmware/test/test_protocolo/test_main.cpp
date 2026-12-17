@@ -46,6 +46,23 @@ void test_opciones() {
   TEST_ASSERT_EQUAL(1, orden("AW 1").i);
 }
 
+void test_motor_y_codificador() {
+  lab::Comando c = orden("MODELO MOTOR");
+  TEST_ASSERT_EQUAL(lab::Comando::FijarModeloSim, c.tipo);
+  TEST_ASSERT_EQUAL((int)lab::ModeloSim::Motor, c.i);
+  TEST_ASSERT_EQUAL((int)lab::ModeloSim::Identificado, orden("MODELO IDENT").i);
+  orden("MODELO DC", false);
+  c = orden("PPR 256");
+  TEST_ASSERT_EQUAL(lab::Comando::Pulsos, c.tipo);
+  TEST_ASSERT_EQUAL_DOUBLE(256.0, (double)c.v[0]);
+  orden("PPR 0", false);
+  orden("PPR 2.5", false);
+  orden("PPR 5000", false);
+  TEST_ASSERT_EQUAL(0, orden("RETMOTOR 0").i);
+  orden("ESTADO?");
+  TEST_ASSERT_NOT_NULL(strstr(resp, "sim=IDENT ppr=256"));
+}
+
 void test_estado_e_inicio() {
   orden("PLANTA SIM");
   orden("ESTADO?");
@@ -87,6 +104,7 @@ int main() {
   RUN_TEST(test_ganancias);
   RUN_TEST(test_referencia_y_rangos);
   RUN_TEST(test_opciones);
+  RUN_TEST(test_motor_y_codificador);
   RUN_TEST(test_estado_e_inicio);
   RUN_TEST(test_lineas_por_caracter);
   RUN_TEST(test_formato_muestra);

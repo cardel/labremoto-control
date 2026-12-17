@@ -121,6 +121,8 @@ class CodificadorVirtual {
  public:
   explicit CodificadorVirtual(real hzPorVoltio = 500) : k_(hzPorVoltio) {}
   void reiniciar() { fase_ = 0; }
+  // Con otro codificador cambia la frecuencia por voltio: 500 * pulsos / 1024.
+  void fijarHzPorVoltio(real k) { k_ = k; }
   void paso(real velocidad, real h) {
     fase_ += k_ * velocidad * h;
     while (fase_ >= 1) fase_ -= 1;  // fraccion de vuelta en [0, 1)
