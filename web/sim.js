@@ -24,6 +24,7 @@
     var d = p.discreto, q = p.parametros, ts = d.ts;
     var nd = opciones.retardo === false ? 0 : d.retardo_muestras;
     var pulsos = opciones.pulsos || p.pulsos_referencia;
+    var uPorWm = q.ke / q.ka, uImax = q.r * q.imax / q.ka;  // límite de corriente
     var st;
     function reiniciar() {
       st = { x: [0, 0, 0, 0], cola: new Float64Array(nd), k: 0, u: 0, ang: 0, cf: 0 };
@@ -58,7 +59,7 @@
         if (nd) { ud = st.cola[st.k]; st.cola[st.k] = st.u; st.k = (st.k + 1) % nd; }
         else ud = st.u;
         var x = st.x, wm = x[1];
-        var umax = (q.ke * wm + q.r * q.imax) / q.ka, umin = (q.ke * wm - q.r * q.imax) / q.ka;
+        var umax = uPorWm * wm + uImax, umin = uPorWm * wm - uImax;
         ud = Math.min(Math.max(ud, umin), umax);
         var tf = -st.cf * wm, nuevo = new Array(4);
         for (var i = 0; i < 4; i++) {

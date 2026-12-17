@@ -8,7 +8,8 @@
 //  1. la entrada pasa por la zona muerta (0.1 V, p. 35) y la saturacion
 //     (1.8 V y -1.9 V, tabla 4) y entra en una cola de kRetardoMuestras;
 //  2. la tension de armadura Ka u se recorta a Ke wm +- R imax: el limite de
-//     corriente de 2 A del modulo de potencia (tabla 15, p. 39);
+//     corriente de 2 A del modulo de potencia (tabla 15, p. 39); el paso no
+//     tiene operaciones en double;
 //  3. el estado avanza con esa entrada y el par del freno -cf wm, donde cf
 //     sale de la ec. (8) (p. 40);
 //  4. el angulo del eje de salida avanza ts wl y da los canales A y B con
@@ -37,6 +38,10 @@ class ModeloMotor {
       bf_[i] = static_cast<real>(motor_gen::kBf[i]);
       c_[i] = static_cast<real>(motor_gen::kC[i]);
     }
+    // Constantes del limite de corriente, una sola vez: en el ESP32 la FPU es
+    // de float y cada operacion en double del paso iria por software.
+    uPorWm_ = static_cast<real>(motor_gen::kKe / motor_gen::kKa);
+    uImax_ = static_cast<real>(motor_gen::kR * motor_gen::kImax / motor_gen::kKa);
     reiniciar();
   }
 
@@ -90,8 +95,8 @@ class ModeloMotor {
       ud = sale;
     }
     const real wm = x_[1];
-    const real umax = static_cast<real>((kKe * wm + kR * kImax) / kKa);
-    const real umin = static_cast<real>((kKe * wm - kR * kImax) / kKa);
+    const real umax = uPorWm_ * wm + uImax_;
+    const real umin = uPorWm_ * wm - uImax_;
     if (ud > umax) ud = umax;
     if (ud < umin) ud = umin;
     const real tf = -cf_ * wm;
@@ -125,7 +130,11 @@ class ModeloMotor {
   // cuarto de ciclo atras de A con giro positivo.
   real fraccion() const {
     real f = ang_ * static_cast<real>(pulsos_) / kDosPi;
-    return f - static_cast<real>(floor(static_cast<double>(f)));
+#ifdef LAB_REAL_FLOAT
+    return f - floorf(f);  // floor de un float es exacto: el mismo valor, sin double
+#else
+    return f - floor(f);
+#endif
   }
   int a() const { return fraccion() < static_cast<real>(0.5) ? 1 : 0; }
   int b() const {
@@ -142,6 +151,7 @@ class ModeloMotor {
   unsigned k_ = 0, nd_ = kRetardo;
   uint32_t pulsos_ = motor_gen::kPulsosReferencia;
   real ang_ = 0, cf_ = 0;
+  real uPorWm_ = 0, uImax_ = 0;  // Ke / Ka y R imax / Ka
 };
 
 }  // namespace lab

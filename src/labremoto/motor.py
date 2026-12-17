@@ -249,6 +249,9 @@ class PlantaMotor(Planta):
         self.periodo = ts
         self.pulsos_por_vuelta = pulsos_por_vuelta
         self._nd = self.modelo.retardo_muestras if retardo else 0
+        p = self.parametros
+        self._u_por_wm = p.ke / p.ka
+        self._u_imax = p.r * p.imax / p.ka
         self.reiniciar()
 
     def reiniciar(self) -> None:
@@ -298,13 +301,12 @@ class PlantaMotor(Planta):
 
     # Límite de corriente del módulo: la tensión de armadura Ka u se recorta a
     # Ke wm +- R imax, la que sostiene la corriente en imax a esa velocidad.
+    # Las dos constantes se calculan una vez, como en el firmware.
     def _umax_i(self, wm: float) -> float:
-        p = self.parametros
-        return (p.ke * wm + p.r * p.imax) / p.ka
+        return self._u_por_wm * wm + self._u_imax
 
     def _umin_i(self, wm: float) -> float:
-        p = self.parametros
-        return (p.ke * wm - p.r * p.imax) / p.ka
+        return self._u_por_wm * wm - self._u_imax
 
     def leer(self) -> float:
         y = 0.0

@@ -42,17 +42,31 @@ int main() {
   lab::Pid pid;
   medir("Pid::paso", [&](int i) { sumidero = (int)pid.paso(1, (lab::real)(i & 7) * (lab::real)0.1); });
   lab::ModeloServo m;
-  medir("ModeloServo::paso (ZOH)", [&](int i) { m.paso((lab::real)((i & 1) + 0.5)); });
+  medir("ModeloServo::paso (ZOH)", [&](int i) { m.paso((lab::real)((i & 1) + 0.5)); sumidero = (int)(m.salida() * 1000); });
+  lab::ModeloMotor mm;
+  mm.fijarDisturbio(3);
+  medir("ModeloMotor::paso con retardo", [&](int i) { mm.paso((lab::real)((i & 1) + 0.5)); sumidero = (int)(mm.salida() * 1000); });
+  mm.fijarRetardo(false);
+  mm.fijarDisturbio(3);
+  medir("ModeloMotor::paso sin retardo", [&](int i) { mm.paso((lab::real)((i & 1) + 0.5)); sumidero = (int)(mm.salida() * 1000); });
   const lab::Medida md[] = {lab::Medida::Tesis, lab::Medida::Cuadratura, lab::Medida::Ideal};
   const char* nom[] = {"Laboratorio::paso SIM+TESIS", "Laboratorio::paso SIM+CUAD", "Laboratorio::paso SIM+IDEAL"};
-  for (int j = 0; j < 3; ++j) {
-    lab::Laboratorio L;
-    lab::ConfigLab c;
-    c.medida = md[j];
-    c.ref = 1;
-    L.configurar(c);
-    L.iniciar();
-    medir(nom[j], [&](int) { sumidero = (int)L.paso(0, 0); });
+  const char* nomMotor[] = {"Laboratorio::paso MOTOR+TESIS", "Laboratorio::paso MOTOR+CUAD",
+                            "Laboratorio::paso MOTOR+IDEAL"};
+  for (int conMotor = 0; conMotor < 2; ++conMotor) {
+    for (int j = 0; j < 3; ++j) {
+      lab::Laboratorio L;
+      lab::ConfigLab c;
+      c.medida = md[j];
+      c.ref = 1;
+      if (conMotor) {
+        c.modeloSim = lab::ModeloSim::Motor;
+        c.disturbio = 3;
+      }
+      L.configurar(c);
+      L.iniciar();
+      medir(conMotor ? nomMotor[j] : nom[j], [&](int) { sumidero = (int)L.paso(0, 0); });
+    }
   }
   {
     lab::Laboratorio L;

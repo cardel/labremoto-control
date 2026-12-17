@@ -1,21 +1,31 @@
 Model name:                              AMD Ryzen 7 7435HS
 real = double
-DecodificadorTesis::paso           mediana     1.17 ns   p99     1.68 ns
-DecodificadorCuadratura::flanco    mediana     1.37 ns   p99     1.47 ns
-Pid::paso                          mediana     1.22 ns   p99     1.28 ns
-ModeloServo::paso (RK4)            mediana    20.28 ns   p99    22.79 ns
-Laboratorio::paso SIM+TESIS        mediana    22.33 ns   p99    25.18 ns
-Laboratorio::paso SIM+CUAD         mediana    22.09 ns   p99    24.91 ns
-Laboratorio::paso SIM+IDEAL        mediana    23.73 ns   p99    26.64 ns
-Laboratorio::paso REAL+TESIS       mediana     7.38 ns   p99     8.11 ns
-Protocolo::formatearMuestra        mediana   341.19 ns   p99   355.73 ns
+DecodificadorTesis::paso           mediana     1.09 ns   p99     1.15 ns
+DecodificadorCuadratura::flanco    mediana     1.50 ns   p99     1.54 ns
+Pid::paso                          mediana     1.24 ns   p99     1.92 ns
+ModeloServo::paso (ZOH)            mediana    10.84 ns   p99    13.54 ns
+ModeloMotor::paso con retardo      mediana    15.74 ns   p99    18.68 ns
+ModeloMotor::paso sin retardo      mediana    15.75 ns   p99    18.14 ns
+Laboratorio::paso SIM+TESIS        mediana    19.33 ns   p99    21.97 ns
+Laboratorio::paso SIM+CUAD         mediana    19.95 ns   p99    22.71 ns
+Laboratorio::paso SIM+IDEAL        mediana    18.68 ns   p99    21.20 ns
+Laboratorio::paso MOTOR+TESIS      mediana    19.70 ns   p99    22.69 ns
+Laboratorio::paso MOTOR+CUAD       mediana    19.49 ns   p99    22.02 ns
+Laboratorio::paso MOTOR+IDEAL      mediana    19.44 ns   p99    22.06 ns
+Laboratorio::paso REAL+TESIS       mediana     7.79 ns   p99     8.21 ns
+Protocolo::formatearMuestra        mediana   342.11 ns   p99   351.21 ns
 real = float
-DecodificadorTesis::paso           mediana     1.12 ns   p99     1.44 ns
-DecodificadorCuadratura::flanco    mediana     1.33 ns   p99     1.36 ns
-Pid::paso                          mediana     1.22 ns   p99     1.28 ns
-ModeloServo::paso (RK4)            mediana    21.49 ns   p99    24.07 ns
-Laboratorio::paso SIM+TESIS        mediana    24.11 ns   p99    37.11 ns
-Laboratorio::paso SIM+CUAD         mediana    23.93 ns   p99    28.35 ns
-Laboratorio::paso SIM+IDEAL        mediana    26.15 ns   p99    30.92 ns
-Laboratorio::paso REAL+TESIS       mediana     6.86 ns   p99     7.00 ns
-Protocolo::formatearMuestra        mediana   340.86 ns   p99   357.81 ns
+DecodificadorTesis::paso           mediana     1.23 ns   p99     1.26 ns
+DecodificadorCuadratura::flanco    mediana     1.37 ns   p99     1.52 ns
+Pid::paso                          mediana     1.24 ns   p99     1.30 ns
+ModeloServo::paso (ZOH)            mediana    12.45 ns   p99    15.66 ns
+ModeloMotor::paso con retardo      mediana    20.47 ns   p99    23.00 ns
+ModeloMotor::paso sin retardo      mediana    20.71 ns   p99    23.35 ns
+Laboratorio::paso SIM+TESIS        mediana    20.99 ns   p99    23.80 ns
+Laboratorio::paso SIM+CUAD         mediana    21.40 ns   p99    24.28 ns
+Laboratorio::paso SIM+IDEAL        mediana    20.43 ns   p99    22.87 ns
+Laboratorio::paso MOTOR+TESIS      mediana    21.96 ns   p99    24.61 ns
+Laboratorio::paso MOTOR+CUAD       mediana    21.71 ns   p99    24.40 ns
+Laboratorio::paso MOTOR+IDEAL      mediana    21.82 ns   p99    24.73 ns
+Laboratorio::paso REAL+TESIS       mediana     7.71 ns   p99     8.15 ns
+Protocolo::formatearMuestra        mediana   340.24 ns   p99   349.08 ns
