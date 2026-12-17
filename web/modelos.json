@@ -75,7 +75,7 @@
    "t_escalon": 0.0,
    "disturbio": [
     5.0,
-    6.0
+    3.0
    ]
   },
   "servo_posicion": {
@@ -142,7 +142,7 @@
    "t_escalon": 0.0,
    "disturbio": [
     1.0,
-    6.0
+    3.0
    ]
   },
   "motor": {
@@ -225,7 +225,7 @@
    "t_escalon": 0.0,
    "disturbio": [
     5.0,
-    6.0
+    3.0
    ],
    "tipo": "motor",
    "parametros": {

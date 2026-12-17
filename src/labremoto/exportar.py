@@ -15,6 +15,9 @@ from .simulacion import lazo_cerrado
 # Ganancias y escenarios por defecto del laboratorio web. Las del servo en
 # velocidad y las del motor salen de la tesis (p. 82); las de la posición y el
 # filtro se escogieron aquí con margen de ganancia mayor que 2 sobre el modelo lineal.
+# El freno por defecto es 3. Con 6 la velocidad máxima de la ec. (8) es 0.94 V, menos
+# que la referencia de 1 V, y la integral del PI crece sin tope; con 3 es 2.05 V y el
+# lazo la alcanza. La tesis no midió la respuesta en el tiempo con el freno.
 ESCENARIOS = {
     "servo_velocidad": {
         "titulo": "Servo: velocidad",
@@ -23,7 +26,7 @@ ESCENARIOS = {
         "referencia": 1.0,
         "duracion": 10.0,
         "t_escalon": 0.0,
-        "disturbio": [5.0, 6.0],
+        "disturbio": [5.0, 3.0],
         "continuo": modelos.servo_velocidad,
     },
     "servo_posicion": {
@@ -33,7 +36,7 @@ ESCENARIOS = {
         "referencia": 5.0,
         "duracion": 15.0,
         "t_escalon": 0.0,
-        "disturbio": [1.0, 6.0],
+        "disturbio": [1.0, 3.0],
         "continuo": modelos.servo_posicion,
     },
     "motor": {
@@ -43,7 +46,7 @@ ESCENARIOS = {
         "referencia": 1.0,
         "duracion": 10.0,
         "t_escalon": 0.0,
-        "disturbio": [5.0, 6.0],
+        "disturbio": [5.0, 3.0],
         "continuo": motor.funcion_transferencia,
     },
     "filtro": {
