@@ -51,13 +51,19 @@ modelo (916.1/188.9 = 4.85) coincide con la tabla 4, donde 1 V produce
 
 ### Modelo del servo dentro del ESP32
 
-`G(s) = (6.027e-15 s^2 + 68.42 s + 916.1) / (s^3 + 6.187 s^2 + 50.33 s + 188.9)`
-(ecuación 7), integrado con Runge-Kutta 4 en cada `Ts`, con zona muerta de
-entrada de 0.1 V (tabla 4) y, si se fija un disturbio x de 1 a 10, la salida
-limitada a `7.09 x^-1.13` (ecuación 8). En el texto extraído de la tesis los
-signos de la ecuación 7 no aparecen: se toman positivos. El del término en
-`s` no se puede confirmar con la tabla 5 (solo da magnitudes) y queda como
-supuesto. El codificador virtual genera A y B a partir de esa velocidad.
+`G(s) = (6.027e-15 s^2 - 68.42 s + 916.1) / (s^3 + 6.187 s^2 + 50.33 s + 188.9)`
+(ecuación 7, p. 37; el signo del término en `s` se leyó en la imagen de la
+página). Los coeficientes discretos, con retención de orden cero a 30 us,
+salen de `lib/labcore/src/modelo_servo_generado.h`, que
+`scripts/generar_modelo_firmware.py` escribe desde `web/modelos.json`; así el
+firmware, el WebAssembly de la página y el paquete Python usan la misma
+realización, y `tests/test_firmware_modelo.py` falla si el encabezado se
+desincroniza. El paso es incremental, `x += (A - I) x + B u`, con suma
+compensada cuando el tipo es `float`. La entrada tiene zona muerta de 0.1 V
+(p. 35) y saturación en 1.8 V y -1.9 V (tabla 4); si se fija un disturbio x
+de hasta 10, la salida queda limitada a `7.09 x^-1.13` (ecuación 8). El
+codificador virtual genera A y B a partir de esa velocidad. El modelo solo
+vale con `Ts` = 30 us: con otro periodo la planta queda en `REAL`.
 
 ## Reparto en el ESP32
 

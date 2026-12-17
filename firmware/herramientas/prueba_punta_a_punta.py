@@ -7,9 +7,11 @@ corre el experimento de la seccion 5.4 de la tesis (control de velocidad,
 escalon de 1 V, Kp = 0.03, Ki = 0.25, Kd = 0) y compara las muestras con
 una simulacion independiente hecha aqui:
 
-  - planta discretizada en forma exacta con retencion de orden cero
-    (scipy.signal.cont2discrete), no con el Runge-Kutta del firmware;
-  - misma ley PID discreta y misma zona muerta de entrada;
+  - planta discretizada aqui con retencion de orden cero
+    (scipy.signal.cont2discrete) desde la funcion de transferencia continua
+    de web/modelos.json, con la realizacion de tf2ss sin equilibrar, de modo
+    que no comparte coeficientes discretos con el firmware;
+  - misma ley PID discreta y misma zona muerta y saturacion de entrada;
   - medida ideal (la salida del modelo), que es lo que hace MEDIDA IDEAL.
 
 Con MEDIDA TESIS y MEDIDA CUAD la medida pasa por el codificador virtual y
@@ -20,6 +22,7 @@ Uso: python3 herramientas/prueba_punta_a_punta.py [--stdio] [--csv DIR]
 Sale con codigo 0 si todas las comprobaciones pasan.
 """
 import argparse
+import json
 import os
 import pathlib
 import select
@@ -39,13 +42,16 @@ warnings.filterwarnings("ignore", category=BadCoefficients)
 RAIZ = pathlib.Path(__file__).resolve().parents[1]
 PROGRAMA = RAIZ / ".pio" / "build" / "native" / "program"
 
-TS = 30e-6
-NUM = [6.027e-15, 68.42, 916.1]
-DEN = [1.0, 6.187, 50.33, 188.9]
+MODELOS = json.loads((RAIZ.parent / "web" / "modelos.json").read_text(encoding="utf-8"))
+SERVO = MODELOS["plantas"]["servo_velocidad"]
+TS = SERVO["discreto"]["ts"]
+NUM = SERVO["continuo"]["num"]  # ec. (7), p. 37: el termino en s es negativo
+DEN = SERVO["continuo"]["den"]
 KP, KI, KD = 0.03, 0.25, 0.0
 REF = 1.0
 DURACION = 6.0  # s
-ZONA_MUERTA = 0.1
+ZONA_MUERTA = MODELOS["zona_muerta"]
+SAT_MIN, SAT_MAX = MODELOS["saturacion_entrada"]
 
 
 class Enlace:
@@ -138,7 +144,7 @@ def referencia(t_ms):
         u = min(10.0, max(-10.0, KP * e + integral + d))
         if t_us in pedidos:
             salida[t_us] = (y, u)
-        v = 0.0 if -ZONA_MUERTA < u < ZONA_MUERTA else u
+        v = 0.0 if -ZONA_MUERTA < u < ZONA_MUERTA else min(SAT_MAX, max(SAT_MIN, u))
         x = [Ad[i][0] * x[0] + Ad[i][1] * x[1] + Ad[i][2] * x[2] + Bd[i] * v for i in range(3)]
     return np.array([salida[int(round(t * 1000))] for t in t_ms])
 

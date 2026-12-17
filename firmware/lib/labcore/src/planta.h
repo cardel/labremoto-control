@@ -1,75 +1,101 @@
 // Modelo del servosistema de la tesis para el modo de prueba (planta
 // calculada dentro del microcontrolador) y para la simulacion en el PC.
 //
-//   G(s) = (b2 s^2 + b1 s + b0) / (s^3 + a2 s^2 + a1 s + a0)       (ec. 7)
-//   b2 = 6.027e-15, b1 = 68.42, b0 = 916.1
-//   a2 = 6.187, a1 = 50.33, a0 = 188.9
+//   G(s) = (6.027e-15 s^2 - 68.42 s + 916.1) / (s^3 + 6.187 s^2 + 50.33 s + 188.9)
 //
-// En el texto extraido de la tesis los signos de la ecuacion 7 no se
-// imprimieron. Se toman positivos: el denominador queda estable y la ganancia
-// en continua b0/a0 = 4.85 V/V coincide con la tabla 4 (1 V produce
-// 2340.8 Hz, que con 500 Hz por voltio son 4.68 V). El signo de b1 no se
-// puede deducir de la magnitud de la tabla 5; queda como supuesto.
+// ecuacion (7), p. 37 de la tesis, con el termino en s negativo como en la
+// imagen de la pagina. Los coeficientes discretos (retencion de orden cero,
+// Ts = 30 us) vienen de modelo_servo_generado.h, que se genera desde
+// web/modelos.json: el paquete Python, la pagina web y este firmware usan la
+// misma realizacion.
 //
 // Entrada: voltaje al modulo ES151 [V]. Salida: velocidad en la escala de
 // la tesis [V], 500 Hz del canal A por voltio (cuenta por ventana de 10 ms
-// dividida entre 5). No linealidades: zona muerta de la entrada en
-// |u| < 0.1 V (tabla 4) y, con disturbio x en 1..10, tope de la salida en
+// dividida entre 5). No linealidades como en src/labremoto: zona muerta de
+// la entrada en |u| < 0.1 V (p. 35), saturacion de la entrada en 1.8 V y
+// -1.9 V (tabla 4) y, con disturbio x en 1..10, tope de la salida en
 // 7.09 * x^-1.13 (ec. 8).
 //
-// Integracion: forma canonica controlable, Runge-Kutta 4 con la entrada
-// retenida durante el paso.
+// Paso: x += (A - I) x + B u. La forma incremental conserva la dinamica en
+// float, donde los elementos de la diagonal de A redondean a 1; en float la
+// suma ademas va compensada.
 #pragma once
 #include <math.h>
 #include "real.h"
+#include "modelo_servo_generado.h"
 
 namespace lab {
 
 struct ModeloServoConfig {
-  real b2 = static_cast<real>(6.027e-15), b1 = static_cast<real>(68.42), b0 = static_cast<real>(916.1);
-  real a2 = static_cast<real>(6.187), a1 = static_cast<real>(50.33), a0 = static_cast<real>(188.9);
-  real zonaMuerta = static_cast<real>(0.1);
-  real umin = -10, umax = 10;
-  real disturbio = 0;  // 0 sin freno; 1..10 escala del freno de la tesis
+  real zonaMuerta = static_cast<real>(servo_gen::kZonaMuerta);
+  real umin = static_cast<real>(servo_gen::kSatMin), umax = static_cast<real>(servo_gen::kSatMax);
+  real disturbio = 0;  // 0 sin freno; hasta 10 en la escala del freno de la tesis
 };
 
 class ModeloServo {
  public:
-  explicit ModeloServo(const ModeloServoConfig& c = ModeloServoConfig()) { configurar(c); }
+  static const unsigned kTsUs = servo_gen::kTsUs;  // periodo para el que vale el modelo
+
+  explicit ModeloServo(const ModeloServoConfig& c = ModeloServoConfig()) {
+    for (int i = 0; i < 3; ++i) {
+      for (int j = 0; j < 3; ++j) ami_[i][j] = static_cast<real>(servo_gen::kAmI[i][j]);
+      b_[i] = static_cast<real>(servo_gen::kB[i]);
+      c_v_[i] = static_cast<real>(servo_gen::kC[i]);
+    }
+    d_ = static_cast<real>(servo_gen::kD);
+    configurar(c);
+  }
   void configurar(const ModeloServoConfig& c) { c_ = c; fijarDisturbio(c.disturbio); }
   const ModeloServoConfig& config() const { return c_; }
   // El tope se calcula aqui y no en cada paso: pow() en el ESP32 es caro.
   void fijarDisturbio(real x) {
     c_.disturbio = x;
-    tope_ = x >= 1 ? static_cast<real>(7.09 * pow(static_cast<double>(x), -1.13)) : 0;
+    tope_ = x > 0 ? static_cast<real>(servo_gen::kDistCoef *
+                                       pow(static_cast<double>(x), servo_gen::kDistExp))
+                   : 0;
   }
-  void reiniciar() { x_[0] = x_[1] = x_[2] = 0; }
+  void reiniciar() {
+    for (int i = 0; i < 3; ++i) x_[i] = comp_[i] = 0;
+    uEf_ = 0;
+  }
 
+  // Misma estatica que modelos.no_linealidad_servo: zona muerta y despues
+  // saturacion.
   real entradaEfectiva(real u) const {
+    if (u > -c_.zonaMuerta && u < c_.zonaMuerta) return 0;
     if (u > c_.umax) u = c_.umax;
     if (u < c_.umin) u = c_.umin;
-    if (u > -c_.zonaMuerta && u < c_.zonaMuerta) return 0;
     return u;
   }
 
-  // Avanza un paso de h segundos con la entrada u retenida.
-  void paso(real u, real h) {
+  // Avanza un periodo kTsUs con la entrada u retenida.
+  void paso(real u) {
     real v = entradaEfectiva(u);
-    real k1[3], k2[3], k3[3], k4[3], t[3];
-    deriv(x_, v, k1);
-    for (int i = 0; i < 3; ++i) t[i] = x_[i] + h / 2 * k1[i];
-    deriv(t, v, k2);
-    for (int i = 0; i < 3; ++i) t[i] = x_[i] + h / 2 * k2[i];
-    deriv(t, v, k3);
-    for (int i = 0; i < 3; ++i) t[i] = x_[i] + h * k3[i];
-    deriv(t, v, k4);
-    for (int i = 0; i < 3; ++i) x_[i] += h / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+    real dx[3];
+    for (int i = 0; i < 3; ++i) {
+      real acc = b_[i] * v;
+      for (int j = 0; j < 3; ++j) acc += ami_[i][j] * x_[j];
+      dx[i] = acc;
+    }
+#ifdef LAB_REAL_FLOAT
+    // Suma compensada (Kahan): el incremento por paso es del orden de 1e-4
+    // del estado y en float se perderian sus ultimas cifras.
+    for (int i = 0; i < 3; ++i) {
+      real y = dx[i] - comp_[i];
+      real t = x_[i] + y;
+      comp_[i] = (t - x_[i]) - y;
+      x_[i] = t;
+    }
+#else
+    for (int i = 0; i < 3; ++i) x_[i] += dx[i];
+#endif
     uEf_ = v;
   }
 
-  // Salida lineal y salida con el tope por disturbio.
+  // Salida lineal y salida con el tope por disturbio. La entrada directa D
+  // usa la entrada ya retenida, como PlantaSimulada._velocidad.
   real salidaLineal() const {
-    return c_.b0 * x_[0] + c_.b1 * x_[1] + c_.b2 * x_[2];
+    return d_ * uEf_ + c_v_[0] * x_[0] + c_v_[1] * x_[1] + c_v_[2] * x_[2];
   }
   real salida() const {
     real y = salidaLineal();
@@ -82,13 +108,9 @@ class ModeloServo {
   const real* estado() const { return x_; }
 
  private:
-  void deriv(const real* x, real u, real* dx) const {
-    dx[0] = x[1];
-    dx[1] = x[2];
-    dx[2] = -c_.a0 * x[0] - c_.a1 * x[1] - c_.a2 * x[2] + u;
-  }
   ModeloServoConfig c_;
-  real x_[3] = {0, 0, 0};
+  real ami_[3][3], b_[3], c_v_[3], d_;
+  real x_[3] = {0, 0, 0}, comp_[3] = {0, 0, 0};
   real uEf_ = 0, tope_ = 0;
 };
 

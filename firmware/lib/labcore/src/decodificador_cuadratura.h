@@ -42,9 +42,11 @@ class DecodificadorCuadratura {
   uint32_t errores() const { return errores_; }
   // Cuentas x4 de la ultima ventana.
   int32_t cuentasVentana() const { return ultimaVentana_; }
-  // Misma escala que la tesis: flancos de subida de A por ventana / 5.
+  // Misma escala que la tesis: flancos de subida de A por ventana / 5 con
+  // la ventana de 10 ms; fijarDivisor cambia el 5 para otra ventana.
+  void fijarDivisor(int32_t d) { divisor_ = d > 0 ? d : 5; }
   real velocidad() const {
-    return static_cast<real>(ultimaVentana_) / static_cast<real>(4 * 5);
+    return static_cast<real>(ultimaVentana_) / static_cast<real>(4 * divisor_);
   }
 
  private:
@@ -52,7 +54,7 @@ class DecodificadorCuadratura {
   volatile uint8_t estado_ = 0;
   volatile int32_t posicion_ = 0;
   volatile uint32_t errores_ = 0;
-  int32_t inicioVentana_ = 0, ultimaVentana_ = 0;
+  int32_t inicioVentana_ = 0, ultimaVentana_ = 0, divisor_ = 5;
 };
 
 }  // namespace lab

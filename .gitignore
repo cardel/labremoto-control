@@ -8,3 +8,4 @@ htmlcov/
 build/
 .pio/
 firmware/build/
+node_modules/

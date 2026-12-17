@@ -10,7 +10,14 @@ void Laboratorio::configurar(const ConfigLab& c) {
   ModeloServoConfig mc;
   mc.disturbio = c_.disturbio;
   modelo_.configurar(mc);
+  // El modelo discreto solo vale con su periodo; con otro la planta
+  // simulada no se ofrece (el Arduino Uno corre a 1 ms con planta externa).
+  if (c_.tsUs != ModeloServo::kTsUs) c_.planta = Planta::Real;
   reloj_.configurar(c_.tsUs, c_.periodoResetUs);
+  // 500 Hz por voltio: la cuenta de una ventana de T s se divide entre 500 T.
+  const int32_t divisor = static_cast<int32_t>(c_.periodoResetUs / 2000);
+  tesis_.fijarDivisor(divisor);
+  cuad_.fijarDivisor(divisor);
   retardoUs_ = c_.retardo > 0 ? static_cast<uint64_t>(c_.retardo * static_cast<real>(1e6)) : 0;
   tesis_.usarFiltro(c_.filtroSentido);
 }
@@ -25,7 +32,10 @@ void Laboratorio::aplicar(const Comando& cmd) {
     case Comando::Ref: c.ref = cmd.v[0]; break;
     case Comando::Retardo: c.retardo = cmd.v[0]; break;
     case Comando::FijarModo: c.modo = static_cast<Modo>(cmd.i); break;
-    case Comando::FijarPlanta: c.planta = static_cast<Planta>(cmd.i); break;
+    case Comando::FijarPlanta:
+      c.planta = static_cast<Planta>(cmd.i);
+      if (c.tsUs != ModeloServo::kTsUs) c.planta = Planta::Real;
+      break;
     case Comando::FijarMedida: c.medida = static_cast<Medida>(cmd.i); break;
     case Comando::Filtro: c.filtroSentido = cmd.i != 0; break;
     case Comando::Antisaturacion: c.pid.antisaturacion = cmd.i != 0; break;
@@ -101,7 +111,7 @@ real Laboratorio::paso(int aHw, int bHw) {
   }
 
   if (sim) {
-    modelo_.paso(u_, ts_);
+    modelo_.paso(u_);
     codVirtual_.paso(modelo_.salida(), ts_);
   }
 

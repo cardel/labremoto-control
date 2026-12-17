@@ -42,7 +42,7 @@ int main() {
   lab::Pid pid;
   medir("Pid::paso", [&](int i) { sumidero = (int)pid.paso(1, (lab::real)(i & 7) * (lab::real)0.1); });
   lab::ModeloServo m;
-  medir("ModeloServo::paso (RK4)", [&](int i) { m.paso((lab::real)((i & 1) + 0.5), (lab::real)30e-6); });
+  medir("ModeloServo::paso (ZOH)", [&](int i) { m.paso((lab::real)((i & 1) + 0.5)); });
   const lab::Medida md[] = {lab::Medida::Tesis, lab::Medida::Cuadratura, lab::Medida::Ideal};
   const char* nom[] = {"Laboratorio::paso SIM+TESIS", "Laboratorio::paso SIM+CUAD", "Laboratorio::paso SIM+IDEAL"};
   for (int j = 0; j < 3; ++j) {

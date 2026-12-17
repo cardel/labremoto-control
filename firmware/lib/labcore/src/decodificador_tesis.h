@@ -68,9 +68,12 @@ class FiltroSentido {
 };
 
 // Salida de coto representada sin perdida: y = cuenta / (signo * 5).
+// El divisor 5 es el de la ventana de 10 ms (500 Hz por voltio); con otra
+// ventana se fija con fijarDivisor (1 s de ventana da 500).
 class AjusteVelocidad {
  public:
   void reiniciar() { cuenta_ = 0; signo_ = 1; }
+  void fijarDivisor(int32_t d) { divisor_ = d > 0 ? d : 5; }
   // sentido: salida del FFD (u[0]); cuenta: y[1] de toto (u[1]).
   void paso(int sentido, int32_t cuenta) {
     if (sentido == 0) { cuenta_ = cuenta; signo_ = -1; }
@@ -79,17 +82,17 @@ class AjusteVelocidad {
   }
   // Misma operacion que coto: u[1]/(-5) o u[1]/(5) en el tipo pedido.
   double voltiosDouble() const {
-    return signo_ < 0 ? static_cast<double>(cuenta_) / (-5)
-                      : static_cast<double>(cuenta_) / (5);
+    return signo_ < 0 ? static_cast<double>(cuenta_) / (-divisor_)
+                      : static_cast<double>(cuenta_) / (divisor_);
   }
   real voltios() const {
-    return signo_ < 0 ? static_cast<real>(cuenta_) / static_cast<real>(-5)
-                      : static_cast<real>(cuenta_) / static_cast<real>(5);
+    return signo_ < 0 ? static_cast<real>(cuenta_) / static_cast<real>(-divisor_)
+                      : static_cast<real>(cuenta_) / static_cast<real>(divisor_);
   }
   int32_t cuentaConSigno() const { return signo_ * cuenta_; }
 
  private:
-  int32_t cuenta_ = 0;
+  int32_t cuenta_ = 0, divisor_ = 5;
   int signo_ = 1;
 };
 
@@ -116,6 +119,7 @@ class DecodificadorTesis {
  public:
   void reiniciar() { cont_.reiniciar(); ffd_.reiniciar(); filtro_.reiniciar(); ajuste_.reiniciar(); }
   void usarFiltro(bool f) { usarFiltro_ = f; }
+  void fijarDivisor(int32_t d) { ajuste_.fijarDivisor(d); }
   void paso(int a, int b, int r) {
     cont_.paso(a, r);
     int q = ffd_.paso(a, b);
