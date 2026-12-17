@@ -1,0 +1,7 @@
+{
+  "name": "labweb",
+  "version": "1.0.0",
+  "description": "Interfaz en C del laboratorio para WebAssembly y para el ejecutable de paridad",
+  "dependencies": [{ "name": "labcore" }],
+  "build": { "flags": "-I../labcore/src" }
+}
