@@ -9,22 +9,36 @@
       "calculo": "8 ms",
       "ok": true
     },
+    "servo+motor+freno": {
+      "planta": "motor",
+      "freno": true,
+      "imax": "1.51 A",
+      "error": "0.340",
+      "pulsos": "1024",
+      "retardo_ms": "86",
+      "ok": true
+    },
     "filtro": {
       "bode": "0.997",
       "sim": "1.001",
       "aviso": "Circuito de la figura 32 con un seno de 1.00 kHz y 1.0 V de amplitud. Abajo, los osciloscopios de entrada y salida.",
       "iframe": "https://www.falstad.com/circuit/circuitjs.html?hideSidebar=t",
+      "lazo_sobrepaso": "3.9 %",
+      "lazo_error": "0.0000",
+      "lazo_mf": "64.4 grados en 490 Hz",
       "ok": true
     },
     "micro": {
       "serie": [
-        "M 8040.00 1.00000 1.00000 0.22275",
-        "M 8060.00 1.00000 1.00000 0.22275",
-        "M 8080.00 1.00000 1.00000 0.22275"
+        "M 7920.00 1.00000 1.00000 0.22325",
+        "M 7940.00 1.00000 1.00000 0.22312",
+        "M 7960.00 1.00000 1.00000 0.22312"
       ],
-      "tsim": "8.10 s",
+      "tsim": "7.97 s",
       "factor": "1.00 veces el tiempo real",
       "pwm": "51.1 % (u = 0.22 V)",
+      "modelo": "motor",
+      "corriente": "0.00 A",
       "ok": true
     }
   },

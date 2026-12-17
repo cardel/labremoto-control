@@ -1,6 +1,7 @@
 // Pestaña Filtro: Butterworth de cuarto orden con los componentes de la
 // figura 32 (p. 41). Bode del modelo, respuesta a un seno con el modelo
-// discreto de web/modelos.json y el mismo circuito en CircuitJS (Falstad).
+// discreto de web/modelos.json, lazo cerrado con PID (web/sim.js, probado
+// contra Python) y el mismo circuito en CircuitJS (Falstad).
 (function (raiz) {
   "use strict";
   var G = raiz.Graficas, M = raiz.MODELOS;
@@ -118,6 +119,59 @@
     $("f-m-pico").textContent = G.fmt(v.amp * Math.pow(10, hb.mag_db[0] / 20), 3) + " V";
   }
 
+  // Lazo cerrado con PID sobre el filtro, con LabSim.simular: el mismo
+  // algoritmo que src/labremoto/simulacion.py.
+  var DEC = { kp: 2, ki: 0, kd: 6, ref: 1 };
+  function ganancias(restaurar) {
+    var p = M.plantas.filtro;
+    if (restaurar) {
+      $("f-kp").value = p.pid.kp; $("f-ki").value = p.pid.ki; $("f-kd").value = p.pid.kd;
+      $("f-ref").value = p.referencia;
+    }
+    var g = {};
+    ["kp", "ki", "kd", "ref"].forEach(function (k) {
+      g[k] = Number($("f-" + k).value);
+      $("f-" + k + "-v").textContent = G.fmt(g[k], DEC[k]);
+    });
+    return g;
+  }
+
+  function dibujarLazo() {
+    var p = M.plantas.filtro, g = ganancias(false);
+    var pid = { kp: g.kp, ki: g.ki, kd: g.kd, tf: p.pid.tf };
+    var c = raiz.LabSim.simular(M, "filtro", { pid: pid, referencia: g.ref, duracion: p.duracion,
+      t_escalon: p.t_escalon, disturbio: null });
+    var t = Array.prototype.map.call(c.t, function (x) { return x * 1000; });
+    var y = Array.prototype.slice.call(c.y), u = Array.prototype.slice.call(c.u);
+    var r = Array.prototype.slice.call(c.r), paso = Math.max(1, Math.floor(t.length / 1500));
+    var ry = G.rango([y, r], [0]);
+    var T = G.ejes(G.lienzo("f-lazo"), 0, t[t.length - 1], ry[0], ry[1],
+      { etiquetaX: "tiempo (ms)", etiquetaY: "salida del filtro (V)" });
+    G.trazar(T, t, r, "#6b7280", { paso: paso });
+    G.trazar(T, t, y, "#1f6fd1", { paso: paso });
+    G.leyenda(T, [["referencia", "#6b7280"], ["salida", "#1f6fd1"]]);
+    var ru = G.rango([u]);
+    var TU = G.ejes(G.lienzo("f-lazo-u"), 0, t[t.length - 1], ru[0], ru[1],
+      { etiquetaX: "tiempo (ms)", etiquetaY: "acción u (V)" });
+    G.trazar(TU, t, u, "#c2410c", { paso: paso });
+    var met = raiz.LabSim.metricas(c.t, c.y, g.ref, p.t_escalon);
+    $("f-l-sobrepaso").textContent = G.fmt(met.sobrepaso, 1) + " %";
+    $("f-l-pico").textContent = G.fmt(met.tiempo_pico * 1000, 3) + " ms";
+    $("f-l-est").textContent = isFinite(met.establecimiento) ? G.fmt(met.establecimiento * 1000, 3) + " ms"
+      : "no se establece";
+    $("f-l-error").textContent = G.fmt(met.error_final, 4);
+    $("f-l-n").textContent = c.t.length.toLocaleString("es-CO");
+    // Margen de fase del lazo abierto continuo, de 10 Hz a 100 kHz.
+    var w = [], ex = [];
+    for (var k = 0; k <= 800; k++) { var e = 1 + 4 * k / 800; ex.push(e); w.push(2 * Math.PI * Math.pow(10, e)); }
+    var b = raiz.LabSim.bode(M, "filtro", pid, w), fase = G.desenvolver(b.fase), cruce = -1;
+    for (var i = 1; i < w.length; i++) if (b.mag_db[i - 1] >= 0 && b.mag_db[i] < 0) cruce = i;
+    if (cruce < 0) { $("f-l-mf").textContent = "sin cruce"; return; }
+    var mf = ((fase[cruce] + 180) % 360 + 540) % 360 - 180, fc = Math.pow(10, ex[cruce]);
+    $("f-l-mf").textContent = G.fmt(mf, 1) + " grados en " +
+      (fc >= 1000 ? G.fmt(fc / 1000, 2) + " kHz" : G.fmt(fc, 0) + " Hz");
+  }
+
   var circuitoCargado = false;
   function sinCircuito(motivo) {
     $("f-circuitjs").style.display = "none";
@@ -147,12 +201,13 @@
   function programar() {
     if (pendiente) return;
     pendiente = true;
-    requestAnimationFrame(function () { pendiente = false; dibujar(); });
+    requestAnimationFrame(function () { pendiente = false; dibujar(); dibujarLazo(); });
   }
 
   function iniciar() {
-    $("f-frec").addEventListener("input", programar);
-    $("f-amp").addEventListener("input", programar);
+    ganancias(true);
+    ["f-frec", "f-amp", "f-kp", "f-ki", "f-kd", "f-ref"].forEach(function (id) { $(id).addEventListener("input", programar); });
+    $("f-restaurar").addEventListener("click", function () { ganancias(true); programar(); });
     $("f-cargar").addEventListener("click", cargarCircuito);
     return Promise.resolve();
   }

@@ -70,6 +70,16 @@
       <option value="velocidad">Velocidad</option>
       <option value="posicion">Posición</option>
     </select>
+    <label for="s-planta">Planta simulada</label>
+    <select id="s-planta">
+      <option value="ident">Modelo identificado, ec. (7)</option>
+      <option value="motor">Motor DC con freno (modelo físico)</option>
+    </select>
+    <div id="s-bloque-motor">
+      <label class="casilla"><input id="s-retardo" type="checkbox" checked> Retardo de entrada de <span id="s-retardo-ms"></span> ms</label>
+    </div>
+    <label for="s-pulsos"><span class="fila"><span>Pulsos por vuelta del codificador</span><output id="s-pulsos-v"></output></span></label>
+    <input id="s-pulsos" type="range" min="4" max="11" step="1" value="10">
     <label for="s-medida">Medición de la velocidad</label>
     <select id="s-medida">
       <option value="tesis100">Contador de flancos de la tesis, ventana de 100 Hz</option>
@@ -87,7 +97,7 @@
     <input id="s-ref" type="range">
     <label class="casilla"><input id="s-freno" type="checkbox"> Disturbio con el freno</label>
     <label for="s-freno-x"><span class="fila"><span>Freno (1 a 10)</span><output id="s-freno-x-v"></output></span></label>
-    <input id="s-freno-x" type="range" min="1" max="10" step="1">
+    <input id="s-freno-x" type="range" min="1" max="10" step="0.5">
     <label for="s-freno-t"><span class="fila"><span>Entra en</span><output id="s-freno-t-v"></output></span></label>
     <input id="s-freno-t" type="range" min="0" max="10" step="0.5">
     <button id="s-restaurar" type="button">Volver a los valores iniciales</button>
@@ -97,13 +107,21 @@
       planta de la ec. (7), p. 37, con zona muerta de 0.1 V y saturación en 1.8 V y -1.9 V (tabla 4). Periodo
       de 30 us (p. 54). Con la ventana de 100 Hz la lectura avanza a saltos de 0.2 V (p. 63); con la de 1 Hz el
       paso baja a 2 mV y la medida llega un segundo tarde. Kp = 0.03 y Ki = 0.25 son los del experimento de la
-      p. 82. El freno limita la velocidad según la ec. (8), p. 40.</p>
+      p. 82. Con el modelo identificado el freno limita la velocidad según la ec. (8), p. 40.</p>
+    <p class="nota">El motor físico tiene armadura (R, L, Kt, Ke), rotor, reductor de 30 a 1, resorte y volante
+      de carga, ajustados al escalón de la ec. (7). El freno de corrientes parásitas de la p. 39 es un par
+      opuesto y proporcional a la velocidad del motor, calibrado para que la velocidad máxima sea la de la
+      ec. (8) con la corriente en el límite de 2 A. El codificador genera A y B desde el ángulo del eje de
+      salida; con menos pulsos por vuelta la lectura conserva la escala y crecen sus saltos, y con más de
+      1024 los flancos llegan a estar más cerca que el periodo de 30 us. El retardo reemplaza el cero en
+      +13.4 rad/s de la ec. (7), que un motor DC no produce.</p>
   </aside>
   <div class="columna">
     <section>
       <h2>Respuesta en el tiempo</h2>
       <canvas id="s-tiempo" height="300"></canvas>
       <canvas id="s-accion" height="130"></canvas>
+      <canvas id="s-corriente" height="110"></canvas>
       <p class="nota" id="s-m-base"></p>
       <div class="metricas">
         <div>Sobrepaso<b id="s-m-sobrepaso"></b></div>
@@ -114,6 +132,7 @@
         <div>Tiempo de cálculo<b id="s-m-ms"></b></div>
         <div>Errores de cuadratura<b id="s-m-cuad"></b></div>
         <div>Margen de fase<b id="s-m-mf"></b></div>
+        <div>Corriente máxima<b id="s-m-imax"></b></div>
       </div>
     </section>
     <section>
@@ -132,11 +151,25 @@
     <label for="f-amp"><span class="fila"><span>Amplitud</span><output id="f-amp-v"></output></span></label>
     <input id="f-amp" type="range" min="0.1" max="10" step="0.1" value="1">
     <button id="f-cargar" type="button">Cargar el circuito con estos valores</button>
+    <h2 style="margin-top: 18px">Lazo cerrado con PID</h2>
+    <label for="f-kp"><span class="fila"><span>Kp</span><output id="f-kp-v"></output></span></label>
+    <input id="f-kp" type="range" min="0" max="2" step="0.01">
+    <label for="f-ki"><span class="fila"><span>Ki</span><output id="f-ki-v"></output></span></label>
+    <input id="f-ki" type="range" min="0" max="20000" step="100">
+    <label for="f-kd"><span class="fila"><span>Kd</span><output id="f-kd-v"></output></span></label>
+    <input id="f-kd" type="range" min="0" max="0.0001" step="0.000002">
+    <label for="f-ref"><span class="fila"><span>Referencia</span><output id="f-ref-v"></output></span></label>
+    <input id="f-ref" type="range" min="0.1" max="5" step="0.1">
+    <button id="f-restaurar" type="button">Volver a las ganancias iniciales</button>
     <p class="nota">Dos etapas Sallen-Key de ganancia unitaria con los componentes de la figura 32, p. 41:
       R11 = 5.49 k, R12 = 7.5 k, C11 = 33 nF, C12 = 4.7 nF; R21 = 13.7 k, R22 = 17.8 k, C21 = 5.6 nF,
       C22 = 4.7 nF. Cada etapa da 1.99 kHz, con Q de 1.31 y 0.54: un Butterworth de cuarto orden en 2 kHz.
       La respuesta en el tiempo usa el modelo discretizado a 30 us, el periodo de la tesis; por eso la
       frecuencia llega hasta 8 kHz, lejos de los 16.7 kHz de Nyquist.</p>
+    <p class="nota">El lazo cerrado corre en <code>web/sim.js</code>, que repite el algoritmo de
+      <code>src/labremoto</code> y se prueba contra Python. La salida se recorta a 10 V, el rango de la
+      tarjeta (p. 72). Las ganancias iniciales no salen de la tesis: se escogieron con margen de ganancia
+      mayor que 2.</p>
   </aside>
   <div class="columna">
     <section>
@@ -152,6 +185,19 @@
         <div>|H| en la simulación<b id="f-m-sim"></b></div>
         <div>Fase del Bode<b id="f-m-fase"></b></div>
         <div>Pico de salida<b id="f-m-pico"></b></div>
+      </div>
+    </section>
+    <section>
+      <h2>Lazo cerrado con PID, escalón de referencia</h2>
+      <canvas id="f-lazo" height="250"></canvas>
+      <canvas id="f-lazo-u" height="120"></canvas>
+      <div class="metricas">
+        <div>Sobrepaso<b id="f-l-sobrepaso"></b></div>
+        <div>Tiempo de pico<b id="f-l-pico"></b></div>
+        <div>Establecimiento (2 %)<b id="f-l-est"></b></div>
+        <div>Error final<b id="f-l-error"></b></div>
+        <div>Margen de fase<b id="f-l-mf"></b></div>
+        <div>Muestras simuladas<b id="f-l-n"></b></div>
       </div>
     </section>
     <section>
@@ -176,7 +222,13 @@
       <div><wokwi-led id="m-led-b" color="green"></wokwi-led><br>pin 3, B</div>
       <div><wokwi-led id="m-led-pwm" color="orange"></wokwi-led><br>pin 9, PWM</div>
     </div>
+    <label for="m-modelo">Planta conectada a los pines</label>
+    <select id="m-modelo">
+      <option value="motor">Motor DC con freno, codificador de 1024 pulsos</option>
+      <option value="ident">Modelo identificado, ec. (7)</option>
+    </select>
     <label>PWM en el pin 9<span class="fila"><output id="m-pwm"></output></span></label>
+    <label>Corriente de armadura<span class="fila"><output id="m-corriente"></output></span></label>
     <label>Tiempo simulado<span class="fila"><output id="m-tsim"></output><output id="m-factor"></output></span></label>
     <label for="m-freno"><span class="fila"><span>Freno sobre el servo</span><output id="m-freno-v"></output></span></label>
     <input id="m-freno" type="range" min="0" max="10" step="1" value="0">
@@ -186,9 +238,10 @@
     <p class="nota">AVR8js (Uri Shaked, Wokwi, licencia MIT) emula el ATmega328P instrucción por instrucción,
       con sus temporizadores, interrupciones externas y la USART. Corre el .hex de
       <code>firmware/src/main_uno.cpp</code>, que usa la misma <code>lib/labcore</code> que el ESP32 con
-      Ts = 1 ms y medida en cuadratura por INT0 e INT1. El servo está en JavaScript: lee el ciclo útil del
-      pin 9 a través de un filtro RC de 5 ms, lo convierte en u = 20 d - 10 V, avanza el modelo de la ec. (7)
-      cada 30 us y mueve los pines 2 y 3 con 500 Hz por voltio.</p>
+      Ts = 1 ms y medida en cuadratura por INT0 e INT1. La planta está en JavaScript: lee el ciclo útil del
+      pin 9 a través de un filtro RC de 5 ms, lo convierte en u = 20 d - 10 V y avanza cada 30 us. Con el
+      motor, los pines 2 y 3 salen del codificador simulado, que cuenta 1024 pulsos por vuelta del eje de
+      salida; con el modelo identificado, de 500 Hz por voltio. El freno actúa sobre la planta elegida.</p>
   </aside>
   <div class="columna">
     <section>
@@ -249,11 +302,12 @@
     PESTANAS[nombre].mostrar();
   }
 
-  // Enlaces: #servo, #filtro, #micro. Los de la versión anterior
+  // Enlaces: #servo, #filtro, #micro; #servo+motor+freno abre el motor con
+  // el freno puesto. Los de la versión anterior
   // (#servo_velocidad+freno, #servo_posicion, #filtro) siguen sirviendo.
   var pedido = decodeURIComponent(location.hash.slice(1)).split("+");
   var opciones = { modo: pedido[0] === "servo_posicion" ? "posicion" : "velocidad",
-    freno: pedido.indexOf("freno") >= 0 };
+    freno: pedido.indexOf("freno") >= 0, motor: pedido.indexOf("motor") >= 0 };
   var inicial = pedido[0].indexOf("servo") === 0 ? "servo" : pedido[0];
 
   Object.keys(PESTANAS).forEach(function (k) {

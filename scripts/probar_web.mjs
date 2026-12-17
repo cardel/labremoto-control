@@ -1,6 +1,7 @@
 // Prueba la página con chromium sin pantalla, por el protocolo de
 // depuración (CDP) y sin dependencias: abre web/index.html desde el disco,
-// activa cada pestaña, comprueba que cada una calculó algo, guarda una
+// activa cada pestaña (la Servo dos veces: con el modelo identificado y con
+// el motor y el freno), comprueba que cada una calculó algo, guarda una
 // captura en figuras/web_<pestaña>.png y falla si la consola registró un
 // error o una excepción.
 // Uso: node scripts/probar_web.mjs [--sin-red] [ruta de chromium]
@@ -72,14 +73,26 @@ const PESTANAS = [
       error: document.getElementById("s-m-error").textContent, mf: document.getElementById("s-m-mf").textContent,
       calculo: document.getElementById("s-m-ms").textContent})`,
     ok: (r) => r.sobrepaso.endsWith("%") && r.error !== "" },
+  { nombre: "servo+motor+freno", archivo: "servo_motor", espera: 1500,
+    comprobar: `({planta: document.getElementById("s-planta").value,
+      freno: document.getElementById("s-freno").checked, imax: document.getElementById("s-m-imax").textContent,
+      error: document.getElementById("s-m-error").textContent, pulsos: document.getElementById("s-pulsos-v").textContent,
+      retardo_ms: document.getElementById("s-retardo-ms").textContent})`,
+    ok: (r) => r.planta === "motor" && r.freno && r.imax.endsWith(" A") && r.pulsos === "1024" },
   { nombre: "filtro", espera: 12000, comprobar: `({bode: document.getElementById("f-m-bode").textContent,
       sim: document.getElementById("f-m-sim").textContent, aviso: document.getElementById("f-cj-aviso").textContent,
-      iframe: document.getElementById("f-circuitjs").src.slice(0, 60)})`,
-    ok: (r) => Math.abs(Number(r.bode) - Number(r.sim)) < 0.02 },
+      iframe: document.getElementById("f-circuitjs").src.slice(0, 60),
+      lazo_sobrepaso: document.getElementById("f-l-sobrepaso").textContent,
+      lazo_error: document.getElementById("f-l-error").textContent,
+      lazo_mf: document.getElementById("f-l-mf").textContent})`,
+    ok: (r) => Math.abs(Number(r.bode) - Number(r.sim)) < 0.02 && r.lazo_sobrepaso.endsWith("%") &&
+      Math.abs(Number(r.lazo_error)) < 0.01 && r.lazo_mf.includes("grados") },
   { nombre: "micro", espera: 8000, comprobar: `({serie: document.getElementById("m-serie").textContent.split("\\n").slice(-3),
       tsim: document.getElementById("m-tsim").textContent, factor: document.getElementById("m-factor").textContent,
-      pwm: document.getElementById("m-pwm").textContent})`,
-    ok: (r) => r.serie.some((l) => l.startsWith("M ")) && parseFloat(r.tsim) > 2 }
+      pwm: document.getElementById("m-pwm").textContent, modelo: document.getElementById("m-modelo").value,
+      corriente: document.getElementById("m-corriente").textContent})`,
+    ok: (r) => r.serie.some((l) => l.startsWith("M ")) && parseFloat(r.tsim) > 2 && r.modelo === "motor" &&
+      r.corriente.endsWith(" A") }
 ];
 
 const informe = { url, sin_red: sinRed, pestanas: {}, problemas };
@@ -87,8 +100,9 @@ let fallo = false;
 if (sinRed) {
   PESTANAS.splice(0, PESTANAS.length, {
     nombre: "filtro", archivo: "filtro_sin_red", espera: 4000,
-    comprobar: PESTANAS[1].comprobar.replace("})", ", visible: document.getElementById('f-circuitjs').style.display})"),
-    ok: (r) => Math.abs(Number(r.bode) - Number(r.sim)) < 0.02 && r.aviso.includes("no cargó") && r.visible === "none"
+    comprobar: PESTANAS[2].comprobar.replace("})", ", visible: document.getElementById('f-circuitjs').style.display})"),
+    ok: (r) => Math.abs(Number(r.bode) - Number(r.sim)) < 0.02 && r.aviso.includes("no cargó") && r.visible === "none" &&
+      r.lazo_sobrepaso.endsWith("%")
   });
 }
 for (const t of PESTANAS) {

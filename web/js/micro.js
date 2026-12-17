@@ -1,7 +1,8 @@
 // Pestaña Microcontrolador: Arduino Uno simulado con AVR8js corriendo el
-// firmware compilado de firmware/src/main_uno.cpp (pio run -e uno). El
-// servo simulado en JavaScript (web/js/avr_lazo.js) lee el PWM del pin 9 y
-// devuelve los pulsos del codificador por los pines 2 y 3.
+// firmware compilado de firmware/src/main_uno.cpp (pio run -e uno). La
+// planta simulada en JavaScript (web/js/avr_lazo.js), el motor con freno o
+// el modelo identificado, lee el PWM del pin 9 y devuelve los pulsos del
+// codificador por los pines 2 y 3.
 (function (raiz) {
   "use strict";
   var G = raiz.Graficas, M = raiz.MODELOS;
@@ -15,7 +16,7 @@
   function hex(v, n) { return "0x" + v.toString(16).toUpperCase().padStart(n, "0"); }
 
   function reiniciar() {
-    sim = raiz.AvrLazo.crear(raiz.AVR8js, raiz.FIRMWARE_UNO, M, raiz.LabSim);
+    sim = raiz.AvrLazo.crear(raiz.AVR8js, raiz.FIRMWARE_UNO, M, raiz.LabSim, { modelo: $("m-modelo").value });
     linea = ""; lineas = []; muestras = []; modelo = []; ultimoModelo = 0; ancla = null;
     sim.alSerie(function (ch) {
       if (ch === "\r") return;
@@ -86,6 +87,7 @@
     $("m-led-pwm").brightness = d;
     $("m-led-pwm").value = d > 0.01;
     $("m-tsim").textContent = G.fmt(sim.tiempo(), 2) + " s";
+    $("m-corriente").textContent = sim.modelo === "motor" ? G.fmt(sim.corriente(), 2) + " A" : "no aplica";
     if (ahora - medidor.real > 1000) {
       if (medidor.real) medidor.factor = (sim.tiempo() - medidor.sim) / ((ahora - medidor.real) / 1000);
       medidor.real = ahora; medidor.sim = sim.tiempo();
@@ -125,6 +127,7 @@
       this.textContent = pausado ? "Seguir" : "Pausar";
     });
     $("m-reiniciar").addEventListener("click", function () { reiniciar(); });
+    $("m-modelo").addEventListener("change", function () { reiniciar(); });
     $("m-freno").addEventListener("input", function () {
       var x = Number(this.value);
       sim.fijarDisturbio(x);

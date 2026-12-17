@@ -7,6 +7,9 @@
       "sim": "1.001",
       "aviso": "CircuitJS no cargó: falstad.com no respondió. El Bode y la respuesta a un seno se calculan en el navegador.",
       "iframe": "",
+      "lazo_sobrepaso": "3.9 %",
+      "lazo_error": "0.0000",
+      "lazo_mf": "64.4 grados en 490 Hz",
       "visible": "none",
       "ok": true
     }

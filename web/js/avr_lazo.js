@@ -1,11 +1,15 @@
 // Arduino Uno simulado con AVR8js y servo simulado en JavaScript, unidos por
 // los pines como en el banco de la tesis:
 //   pin 9 (PB1, OC1A)  PWM de 10 bits del firmware -> filtro RC de 5 ms ->
-//                      u = 20 d - 10 V -> modelo discreto del servo (ec. 7)
-//   pin 2 (PD2, INT0)  canal A del codificador, 500 Hz por voltio
+//                      u = 20 d - 10 V -> planta simulada
+//   pin 2 (PD2, INT0)  canal A del codificador
 //   pin 3 (PD3, INT1)  canal B, 90 grados atrasado con velocidad positiva
-// El servo avanza cada 30 us (480 ciclos de 16 MHz), su periodo de
-// muestreo en web/modelos.json. Funciona en el navegador y en node.
+// La planta es el motor DC con freno (web/sim.js, crearMotor), cuyo
+// codificador de 1024 pulsos por vuelta genera A y B desde el ángulo del eje
+// de salida, o el modelo identificado de la ec. (7) con un codificador de
+// 500 Hz por voltio (opciones.modelo = "ident"). Avanza cada 30 us (480
+// ciclos de 16 MHz), el periodo de web/modelos.json. Funciona en el
+// navegador y en node.
 (function (raiz) {
   "use strict";
 
@@ -35,7 +39,8 @@
     var portD = new AVR.AVRIOPort(cpu, AVR.portDConfig);
     var usart = new AVR.AVRUSART(cpu, AVR.usart0Config, F_CPU);
 
-    var p = modelos.plantas.servo_velocidad;
+    var motor = opciones.modelo !== "ident";
+    var p = motor ? modelos.plantas.motor : modelos.plantas.servo_velocidad;
     var ts = p.discreto.ts, cicPaso = Math.round(ts * F_CPU);
     var planta = sim.crearPlanta(modelos, p);
     var tauRC = opciones.tauRC || 5e-3, alfa = 1 - Math.exp(-ts / tauRC);
@@ -56,13 +61,20 @@
     usart.onByteTransmit = function (b) { if (oyentes.serie) oyentes.serie(String.fromCharCode(b)); };
 
     function fijarCodificador() {
-      var a = st.fase < 0.5 ? 1 : 0;
-      var f = st.fase - 0.25; if (f < 0) f += 1;
-      var b = f < 0.5 ? 1 : 0;
+      var a, b;
+      if (motor) {
+        var ab = planta.canales();
+        a = ab[0]; b = ab[1];
+      } else {
+        a = st.fase < 0.5 ? 1 : 0;
+        var f = st.fase - 0.25; if (f < 0) f += 1;
+        b = f < 0.5 ? 1 : 0;
+      }
       if (a !== st.a) { st.a = a; portD.setPin(2, !!a); }
       if (b !== st.b) { st.b = b; portD.setPin(3, !!b); }
     }
-    portD.setPin(2, true); portD.setPin(3, false);
+    if (motor) { var ab0 = planta.canales(); st.a = ab0[0]; st.b = ab0[1]; }
+    portD.setPin(2, !!st.a); portD.setPin(3, !!st.b);
 
     // Un periodo del servo: corre el AVR 480 ciclos y actualiza la planta.
     function pasoPlanta() {
@@ -80,8 +92,10 @@
       planta.aplicar(st.uRC);
       planta.paso();
       st.v = planta.leer();
-      st.fase += 500 * st.v * ts;
-      st.fase -= Math.floor(st.fase);
+      if (!motor) {
+        st.fase += 500 * st.v * ts;
+        st.fase -= Math.floor(st.fase);
+      }
       fijarCodificador();
     }
 
@@ -94,7 +108,9 @@
         for (var i = 0; i < n; i++) pasoPlanta();
       },
       tiempo: function () { return cpu.cycles / F_CPU; },
+      modelo: motor ? "motor" : "ident",
       velocidad: function () { return st.v; },
+      corriente: function () { return motor ? planta.corriente() : 0; },
       entradaServo: function () { return st.uRC; },
       canales: function () { return [st.a, st.b]; },
       fijarDisturbio: function (x) { st.disturbio = x; planta.fijarDisturbio(x); },
