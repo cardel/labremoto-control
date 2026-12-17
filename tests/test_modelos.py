@@ -15,8 +15,6 @@ from labremoto import datos_tesis as d
 from labremoto import modelos as m
 from labremoto.simulacion import metricas_escalon
 
-UN_CONTEO_V = 0.2
-
 
 def mag(modelo, f_hz):
     return float(abs(modelo.respuesta(2 * math.pi * f_hz)))
@@ -78,19 +76,27 @@ def test_escalon_frente_a_figura27(escalon_servo):
 # --- servo: respuesta en frecuencia (tabla 5) ------------------------------------------------
 
 
-def _tol5(v):
-    return UN_CONTEO_V + 0.05 * v
+# Las filas de la tabla 5 en las que la ec. (7) no cumple el criterio de dentro_de_tabla5:
+# los dos lados de la resonancia. Se fija el conjunto exacto para que cualquier cambio se vea.
+FALLAN_EC7_TABLA5 = [0.6, 0.7, 0.8, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]
 
 
-FLANCOS = {0.6, 0.7, 0.8, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8}
+def filas_fuera(modelo):
+    return [f for f, v in d.TABLA5 if not d.dentro_de_tabla5(mag(modelo, f), v)]
 
 
-def test_tabla5_fuera_de_los_flancos_de_la_resonancia():
+def test_tabla5_ec7_cumple_34_de_43_filas():
     """Tabla 5 (p. 38), con la frecuencia leída en Hz como en la figura 29 (p. 39)."""
-    g = m.servo_velocidad()
-    for f, v in d.TABLA5:
-        if f not in FLANCOS:
-            assert abs(mag(g, f) - v) <= _tol5(v), f
+    assert len(d.TABLA5) == 43
+    assert filas_fuera(m.servo_velocidad()) == FALLAN_EC7_TABLA5
+
+
+def test_criterio_de_la_tabla5_no_deja_pasar_una_salida_nula():
+    assert not d.dentro_de_tabla5(0.0, 0.2)
+    assert not d.dentro_de_tabla5(0.04, 0.1)
+    assert d.dentro_de_tabla5(0.15, 0.2) and not d.dentro_de_tabla5(0.31, 0.2)
+    assert d.dentro_de_tabla5(0.19, 0.0) and not d.dentro_de_tabla5(0.21, 0.0)
+    assert d.dentro_de_tabla5(5.4, 5.0) and not d.dentro_de_tabla5(5.5, 5.0)
 
 
 def test_tabla5_pico_de_resonancia():
@@ -100,28 +106,43 @@ def test_tabla5_pico_de_resonancia():
     f_tabla, v_tabla = max(d.TABLA5, key=lambda fila: fila[1])
     assert f[np.argmax(gm)] == pytest.approx(f_tabla, abs=0.1)
     assert gm.max() == pytest.approx(v_tabla, rel=0.10)
+    # El máximo de |G| cae en 1.010 Hz y vale 11.55 V; 1.03 Hz es la parte imaginaria del polo.
+    assert f[np.argmax(gm)] == pytest.approx(1.010, abs=1e-3)
+    assert gm.max() == pytest.approx(11.55, abs=0.01)
 
 
 @pytest.mark.xfail(
     strict=True,
-    reason="la resonancia medida es más angosta que la del modelo (7): 6.4 V frente a 9.5 V "
-    "en 1.1 Hz; IDENT ajustó un escalón de 5 s cuantizado a 0.2 V",
+    reason="la resonancia medida es más angosta y asimétrica que la del modelo (7): 9.8 V en "
+    "0.9 Hz y 6.4 V en 1.1 Hz, frente a 9.5 V en las dos. Con 1 Vpp la velocidad cambia de "
+    "sentido en cada ciclo y en el escalón que ajustó IDENT no: holgura del reductor, "
+    "rozamiento seco y el detector de sentido con el FFD (p. 64) solo intervienen en la "
+    "prueba senoidal. Causa no establecida",
 )
-def test_tabla5_flancos_de_la_resonancia():
-    g = m.servo_velocidad()
-    for f, v in d.TABLA5:
-        if f in FLANCOS:
-            assert abs(mag(g, f) - v) <= _tol5(v), f
+def test_tabla5_todas_las_filas():
+    assert filas_fuera(m.servo_velocidad()) == []
 
 
 # --- disturbio (tabla 6, ec. 8 y 9) ----------------------------------------------------------
 
 
 def test_ecuacion8_frente_a_tabla6():
-    """La tesis ajusta una sola curva a dos columnas asimétricas; el error llega al 17 %."""
+    """La tesis ajusta una sola curva a dos columnas asimétricas.
+
+    El error relativo máximo frente a las dos columnas es de 16.9 % (x = 10). Con 5 % de
+    lectura sobre la columna más baja y la más alta de cada fila, la ec. (8) queda fuera en
+    x = 3, 9 y 10.
+    """
+    errores, fuera = [], []
     for (x, vp), (_, vn) in zip(d.TABLA6_POSITIVA, d.TABLA6_NEGATIVA, strict=True):
-        assert m.velocidad_maxima_disturbio(x, 1) == pytest.approx(vp, rel=0.20)
-        assert m.velocidad_maxima_disturbio(x, -1) == pytest.approx(vn, rel=0.20)
+        e = m.velocidad_maxima_disturbio(x, 1)
+        assert m.velocidad_maxima_disturbio(x, -1) == -e
+        errores += [abs(e - vp) / vp, abs(e + vn) / abs(vn)]
+        bajo, alto = sorted((vp, abs(vn)))
+        if not 0.95 * bajo <= e <= 1.05 * alto:
+            fuera.append(x)
+    assert max(errores) == pytest.approx(0.169, abs=5e-4)
+    assert fuera == [3, 9, 10]
 
 
 def test_disturbio_bordes():
@@ -188,22 +209,36 @@ def test_ec10_coeficientes_y_polos_reales():
     assert f.den[1] / f.den[0] == pytest.approx(comp.den[1], rel=0.01)
 
 
+def filas_tabla7_fuera(modelo, desde=0.0, hasta=math.inf):
+    return [
+        f for f, v in d.TABLA7 if desde <= f <= hasta and not d.dentro_de_tabla7(mag(modelo, f), v)
+    ]
+
+
 def test_tabla7_hasta_1800hz_con_componentes():
-    """Tabla 7 (p. 43) frente al filtro de la figura 32, hasta 1.8 kHz."""
-    for f, v in d.TABLA7:
-        if f <= 1800:
-            assert abs(mag(m.filtro_componentes(), f) - v) <= 0.06, f
+    """Tabla 7 (p. 43) frente al filtro de la figura 32, hasta 1.8 kHz.
+
+    Falla solo 800 Hz: la medida da 0.94 en 800 Hz y 0.95 en 1 kHz, y ningún Butterworth
+    sube entre las dos frecuencias.
+    """
+    assert filas_tabla7_fuera(m.filtro_componentes(), hasta=1800) == [800.0]
 
 
 @pytest.mark.xfail(
     strict=True,
-    reason="por encima de 2 kHz la tabla 7 cae más despacio que un Butterworth de orden 4 "
-    "(0.5 frente a 0.19 en 3 kHz) y se queda en 0.1 desde 3.3 kHz; piso de medición probable",
+    reason="de 2 a 2.7 kHz la medida queda por encima del Butterworth (0.75 frente a 0.56 en "
+    "2.2 kHz) y entre 3.0 y 3.3 kHz cae de 0.5 a 0.11, unos 300 dB por década, que ningún "
+    "filtro lineal de orden 4 da: error de medición o de transcripción probable en 3 kHz. "
+    "Desde 3.3 kHz se queda en 0.1, que parece el piso de la medición",
 )
 def test_tabla7_desde_2khz_con_componentes():
-    for f, v in d.TABLA7:
-        if f >= 2000:
-            assert abs(mag(m.filtro_componentes(), f) - v) <= 0.06, f
+    assert filas_tabla7_fuera(m.filtro_componentes(), desde=2000) == []
+
+
+def test_tabla7_cae_300_db_por_decada_entre_3_y_3_3_khz():
+    t7 = dict(d.TABLA7)
+    pendiente = 20 * math.log10(t7[3000.0] / t7[3300.0]) / math.log10(3300 / 3000)
+    assert pendiente == pytest.approx(318, abs=1)
 
 
 @pytest.mark.xfail(
@@ -212,6 +247,4 @@ def test_tabla7_desde_2khz_con_componentes():
     "ni la tabla 7 ni los componentes de la figura 32",
 )
 def test_tabla7_con_ecuacion10():
-    for f, v in d.TABLA7:
-        if f <= 1800:
-            assert abs(mag(m.filtro_ec10(), f) - v) <= 0.06, f
+    assert filas_tabla7_fuera(m.filtro_ec10(), hasta=1800) == []

@@ -80,3 +80,20 @@ def test_motor_del_firmware_igual_a_python(retardo):
     assert np.max(np.abs(n[:, 4] - v)) <= 1e-9
     assert np.max(np.abs(n[:, 5] - i)) <= 1e-9
     assert i.max() == pytest.approx(2.0, abs=1e-3)  # el freno lleva la corriente al límite
+
+
+@pytest.mark.skipif(not NATIVO.exists(), reason="falta pio run -e native_escenario")
+def test_contador_de_la_tesis_en_el_lazo_no_da_el_pico_de_la_figura71():
+    """Causa probable del xfail de la figura 71 (tests/test_pid_tesis.py), comprobada.
+
+    El PI de la p. 82 sobre la ec. (7) con zona muerta, medido con el contador de la tesis
+    (ventana de 10 ms): la medida sube a 1.20, un conteo de 0.2 V sobre el pico de 1.15 de la
+    planta. La figura 71 llega a 1.4.
+    """
+    base = "0.03 0.25 0 1 1 {} 10000 10 33 0 0 0 1024 1"
+    ideal = correr([str(NATIVO), *base.format(2).split()])
+    tesis = correr([str(NATIVO), *base.format(0).split()])
+    assert ideal[:, 2].max() == pytest.approx(1.153, abs=1e-3)
+    assert tesis[:, 4].max() == pytest.approx(1.153, abs=1e-3)  # la planta no cambia
+    assert tesis[:, 2].max() == pytest.approx(1.2, abs=1e-6)
+    assert tesis[:, 2].max() < 1.4 - 0.1

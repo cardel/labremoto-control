@@ -56,7 +56,8 @@ TABLA4_NEGATIVA: tuple[tuple[float, float], ...] = (
 
 # Tabla 5, p. 38: frecuencia de la senoide de 1 Vpp y voltaje de salida en estado
 # estable. El encabezado dice rad/s, pero la figura 29 (p. 39) dibuja el mismo
-# pico en 1 Hz y el modelo (7) resuena en 6.47 rad/s = 1.03 Hz: la columna está en Hz.
+# pico en 1 Hz y el par de polos del modelo (7) tiene parte imaginaria de
+# 6.47 rad/s = 1.03 Hz (el máximo de |G| cae en 1.01 Hz): la columna está en Hz.
 TABLA5: tuple[tuple[float, float], ...] = (
     (0.1, 5.0),
     (0.2, 5.0),
@@ -167,16 +168,23 @@ TABLA7: tuple[tuple[float, float], ...] = (
 PID_VELOCIDAD_TESIS = {"kp": 0.03, "ki": 0.25, "kd": 0.0}
 
 # Lecturas a ojo de las figuras (no son cifras impresas en el texto).
-# Figura 27, p. 37: escalón de 1 V al servo; pico cerca de 6.5 V unos 0.7 s
-# después del escalón; valor final cerca de 4.9 V.
+# Figura 27, p. 37: escalón de 1 V al servo, que entra en t = 1 s (p. 36); pico
+# cerca de 6.5 V hacia 1.8 s, unos 0.8 s después del escalón; valor final cerca
+# de 4.9 V. La medida queda plana hasta cerca de 1.2 s.
 FIG27_PICO_V = 6.5
-FIG27_TIEMPO_PICO_S = 0.7
+FIG27_TIEMPO_PICO_S = 0.8
 FIG27_FINAL_V = 4.9
-# Figura 73, p. 83: lazo cerrado simulado en XMLLAB con el PI de la p. 82; el
-# máximo ronda 1.06 cerca de 2.1 s y la curva queda dentro del 2 % hacia los 4 s.
+# Figura 73, p. 83: lazo cerrado simulado en XMLLAB con el PI de la p. 82. Arranca
+# hacia 0.3 s, pasa por 1.0 cerca de 1.0 s, tiene un primer máximo de 1.02 hacia
+# 1.1 s y el máximo de 1.06 cerca de 2.1 s es el segundo; queda dentro del 2 %
+# entre 3.3 y 4 s. La tesis dice que es el mismo modelo con el mismo PI que la
+# figura 72, pero las dos curvas no concuerdan: la 72 tiene su primer máximo de
+# 0.85 en 0.9 s. Lectura a 300 ppp de la imagen de la p. 83.
+FIG73_PRIMER_MAXIMO = 1.02
+FIG73_TIEMPO_PRIMER_MAXIMO_S = 1.1
 FIG73_PICO = 1.06
 FIG73_TIEMPO_PICO_S = 2.1
-FIG73_ESTABLECIMIENTO_S = 4.0
+FIG73_ESTABLECIMIENTO_S = 3.5
 # Figura 72, p. 83: el mismo lazo emulado en RTAI sobre el modelo (7). Primer
 # máximo cerca de 0.85 en 0.9 s; luego oscila con periodo cercano a 1 s y
 # amplitud que apenas decae (máximos de 1.09 cerca de 2.9 s y 1.06 cerca de 4.9 s).
@@ -188,3 +196,26 @@ FIG72_MAXIMO_FINAL = 1.06
 # unos 1.9 s después del escalón.
 FIG71_PICO = 1.4
 FIG71_TIEMPO_PICO_S = 1.9
+
+
+UN_CONTEO_V = 0.2
+"""Resolución del contador de flancos de la tesis: saltos de 0.2 V (p. 63)."""
+
+
+def dentro_de_tabla5(modelo_v: float, medido_v: float) -> bool:
+    """Criterio de comparación de una fila de la tabla 5.
+
+    Un conteo del contador (0.2 V) más 5 % de lectura. En las filas de 0.4 V o menos ese
+    margen deja pasar una salida nula, así que ahí el modelo tiene además que quedar dentro
+    de la mitad de lo medido: con 0.2 V, entre 0.1 y 0.3 V. La fila de 0.0 V solo pide
+    menos de un conteo.
+    """
+    error = abs(modelo_v - medido_v)
+    if error > UN_CONTEO_V + 0.05 * medido_v:
+        return False
+    return not (0 < medido_v <= 2 * UN_CONTEO_V and error > 0.5 * medido_v)
+
+
+def dentro_de_tabla7(modelo: float, medido: float) -> bool:
+    """Criterio de una fila de la tabla 7: 5 % de lectura más 0.01, la resolución impresa."""
+    return abs(modelo - medido) <= 0.05 * medido + 0.01
