@@ -41,23 +41,37 @@ INF = None  # respuesta sin cota (la iteración no converge)
 # Valor (en 0.1 us salvo que se diga otra cosa) y de dónde sale.
 SUPUESTOS: dict[str, tuple[int, str]] = {
     "TS": (30 * U, "Tesis, tabla 10: periodo del lazo de 30 us"),
-    "C_CTRL": (10 * U, "Supuesto. Unas 1000 instrucciones en el binario (tarea 196, "
-               "Laboratorio::paso 357, RK4 114 + 4 x 20, __divsf3); 6 a 9 us a 240 MHz"),
+    "C_CTRL": (
+        10 * U,
+        "Supuesto. Unas 1000 instrucciones en el binario (tarea 196, "
+        "Laboratorio::paso 357, RK4 114 + 4 x 20, __divsf3); 6 a 9 us a 240 MHz",
+    ),
     "C_CTRL_MIN": (2 * U, "Supuesto del modelo UPPAAL"),
     "J": (1 * U, "Supuesto. Una vuelta de la espera activa con esp_timer_get_time()"),
-    "C_ENC": (3 * U, "Supuesto. Entrada, salida y despacho de GPIO de ESP-IDF, unas 295 "
-              "instrucciones, más 34 de isrCodificador"),
+    "C_ENC": (
+        3 * U,
+        "Supuesto. Entrada, salida y despacho de GPIO de ESP-IDF, unas 295 "
+        "instrucciones, más 34 de isrCodificador",
+    ),
     "C_ENC_MIN": (1 * U, "Supuesto del modelo UPPAAL"),
-    "C_TICK": (3 * U, "Supuesto sin base: tick de FreeRTOS en el núcleo 1; no está en el "
-               "modelo UPPAAL"),
+    "C_TICK": (
+        3 * U,
+        "Supuesto sin base: tick de FreeRTOS en el núcleo 1; no está en el modelo UPPAAL",
+    ),
     "T_TICK": (1000 * U, "CONFIG_FREERTOS_HZ = 1000 de Arduino-ESP32 (vTaskDelay(1) = 1 ms)"),
     "C_PCNT": (1 * U, "Supuesto sin base: leer el contador PCNT en la tarea de control"),
-    "B_CRIT": (0, "Supuesto: secciones con interrupciones apagadas en el núcleo 1; la cola "
-               "ColaSpsc no las usa"),
+    "B_CRIT": (
+        0,
+        "Supuesto: secciones con interrupciones apagadas en el núcleo 1; la cola "
+        "ColaSpsc no las usa",
+    ),
     "C_SER": (20 * U, "Supuesto. snprintf de una muestra 0.34 us en el PC, factor 60"),
     "DORMIR": (1000 * U, "vTaskDelay(1) de la tarea serie con el tick de 1 ms"),
-    "BYTES_LINEA": (42, "bytes; formato 'M %.2f %.5f %.5f %.5f\\n' de Protocolo::formatearMuestra "
-                    "con t < 10^6 ms y valores de -99.99999 a 99.99999"),
+    "BYTES_LINEA": (
+        42,
+        "bytes; formato 'M %.2f %.5f %.5f %.5f\\n' de Protocolo::formatearMuestra "
+        "con t < 10^6 ms y valores de -99.99999 a 99.99999",
+    ),
     "CAP_COLA": (64, "muestras; ColaSpsc<Muestra, 64> en main_esp32.cpp"),
     "PCNT_BITS": (16, "bits con signo del contador PCNT (manual técnico del ESP32, capítulo PCNT)"),
 }
@@ -208,8 +222,10 @@ def analizar1(e: Escenario1) -> Resultado1:
         # los flancos se acumulan sin cota y alguno espera más de sep.
         ventana = b + e.c_enc if e.limpia == "fin" else b
         pierde = sep < ventana or (e.limpia == "inicio" and e.c_enc > sep)
-        detalle = (f"ISR: R = B + C = {b} + {e.c_enc} = {b + e.c_enc}, separación {sep}"
-                   f", limpia al {e.limpia}")
+        detalle = (
+            f"ISR: R = B + C = {b} + {e.c_enc} = {b + e.c_enc}, separación {sep}"
+            f", limpia al {e.limpia}"
+        )
     elif e.medida == "tesis":
         # Muestra en [0, J] tras cada liberación (más un tick si interrumpe
         # antes de la muestra): el hueco entre muestras llega a ts + J (+ C_TICK).
@@ -222,8 +238,10 @@ def analizar1(e: Escenario1) -> Resultado1:
         limite = 2 ** (s("PCNT_BITS") - 1) - 1
         ventana = None
         pierde = flancos > limite
-        detalle = (f"PCNT: {flancos} flancos entre lecturas frente a {limite}; filtro de pulsos"
-                   f" por debajo de {filtro_pcnt_max(e.f_hz)} ciclos de APB")
+        detalle = (
+            f"PCNT: {flancos} flancos entre lecturas frente a {limite}; filtro de pulsos"
+            f" por debajo de {filtro_pcnt_max(e.f_hz)} ciclos de APB"
+        )
     return Resultado1(e, r, cumple, u, sep, ventana, pierde, detalle)
 
 
@@ -354,26 +372,32 @@ def _us(x: int | None) -> str:
 
 
 def tabla1(resultados: list[Resultado1]) -> str:
-    filas = ["| Escenario | U núcleo 1 | R control (us) | Plazo | Separación (us) "
-             "| Ventana (us) | Pulsos |",
-             "|---|---|---|---|---|---|---|"]
+    filas = [
+        "| Escenario | U núcleo 1 | R control (us) | Plazo | Separación (us) "
+        "| Ventana (us) | Pulsos |",
+        "|---|---|---|---|---|---|---|",
+    ]
     for r in resultados:
         filas.append(
             f"| {r.escenario.nombre} | {float(r.utilizacion):.3f} | {_us(r.r_control)} | "
             f"{'cumple' if r.cumple_plazo else 'se vence'} | {_us(r.separacion)} | "
             f"{_us(r.ventana) if r.ventana is not None else 'no aplica'} | "
-            f"{'se pierden' if r.pierde else 'sin pérdida'} |")
+            f"{'se pierden' if r.pierde else 'sin pérdida'} |"
+        )
     return "\n".join(filas)
 
 
 def tabla0(resultados: list[Resultado0]) -> str:
-    filas = ["| Escenario | B/s pedidos | B/s del enlace | Carga | Cola | Llena en |",
-             "|---|---|---|---|---|---|"]
+    filas = [
+        "| Escenario | B/s pedidos | B/s del enlace | Carga | Cola | Llena en |",
+        "|---|---|---|---|---|---|",
+    ]
     for r in resultados:
         filas.append(
             f"| {r.escenario.nombre} | {r.bytes_por_s:.0f} | {r.capacidad_bytes_por_s:.0f} | "
             f"{r.carga:.3f} | {'desborda' if r.desborde else f'<= {r.cota_cola}'} | "
-            f"{f'{r.t_desborde_ms:.1f} ms' if r.t_desborde_ms else 'no se llena'} |")
+            f"{f'{r.t_desborde_ms:.1f} ms' if r.t_desborde_ms else 'no se llena'} |"
+        )
     return "\n".join(filas)
 
 
@@ -384,15 +408,21 @@ def limites() -> list[tuple[str, str]]:
     return [
         ("C_CTRL máximo, tesis, Ts 30 us", f"{c_ctrl_max(e_tesis) / U:g} us"),
         ("C_CTRL máximo, ISR a 4591 Hz, Ts 30 us", f"{c_ctrl_max(e_isr) / U:g} us"),
-        ("C_CTRL máximo, ISR a 4591 Hz, con tick",
-         f"{c_ctrl_max(replace(e_isr, tick=True)) / U:g} us"),
+        (
+            "C_CTRL máximo, ISR a 4591 Hz, con tick",
+            f"{c_ctrl_max(replace(e_isr, tick=True)) / U:g} us",
+        ),
         ("C_ENC máximo sin perder flancos, 4591 Hz", f"<= {c_enc_max(e_isr) / U:g} us"),
-        ("C_ENC máximo sin perder flancos, 4591 Hz, con tick",
-         f"<= {c_enc_max(replace(e_isr, tick=True)) / U:g} us"),
+        (
+            "C_ENC máximo sin perder flancos, 4591 Hz, con tick",
+            f"<= {c_enc_max(replace(e_isr, tick=True)) / U:g} us",
+        ),
         ("C_ENC máximo sin perder flancos, 102.4 kHz", f"<= {c_enc_max(e_isr_p) / U:g} us"),
         ("f máxima de A con el método de la tesis", f"{f_max_tesis(e_tesis):.0f} Hz"),
-        ("f máxima de A con el método de la tesis, con tick",
-         f"{f_max_tesis(replace(e_tesis, tick=True)):.0f} Hz"),
+        (
+            "f máxima de A con el método de la tesis, con tick",
+            f"{f_max_tesis(replace(e_tesis, tick=True)):.0f} Hz",
+        ),
         ("Filtro PCNT máximo a 102.4 kHz", f"{filtro_pcnt_max(F_PEOR)} ciclos de APB"),
         ("Bytes de una línea de muestra en el peor caso", f"{bytes_linea()}"),
     ]

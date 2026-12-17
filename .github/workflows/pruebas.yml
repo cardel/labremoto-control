@@ -30,12 +30,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]" platformio
 
+      # Todo el repositorio, verificacion/ incluida; pyproject.toml deja fuera
+      # verificacion/tchecker.
       - name: Ruff
         run: |
-          ruff check src tests scripts firmware
-          ruff format --check src tests scripts firmware
+          ruff check .
+          ruff format --check .
 
-      - name: Encabezado del modelo al dia con web/modelos.json
+      - name: Encabezados de los modelos al dia con web/modelos.json
         run: python scripts/generar_modelo_firmware.py --comprobar
 
       - name: Pruebas del firmware en el PC (Unity)
@@ -48,7 +50,8 @@ jobs:
         working-directory: firmware
         run: pio run -e native -e native_escenario -e uno
 
-      - name: Pytest con cobertura (incluye paridad WASM y Uno en AVR8js)
+      # testpaths de pyproject.toml: tests/ y verificacion/tests/.
+      - name: Pytest con cobertura (paridad WASM, motor, Uno en AVR8js y verificacion)
         run: pytest --cov=labremoto --cov-report=term-missing
 
       - name: Prueba de punta a punta del firmware de PC

@@ -59,8 +59,14 @@ def hiperperiodo1(e: Escenario1) -> int:
     return math.lcm(*periodos)
 
 
-def simular1(e: Escenario1, duracion: int, fase_enc: int = 0, fase_tick: int = 0,
-             modo: str = "peor", semilla: int = 0) -> Observado1:
+def simular1(
+    e: Escenario1,
+    duracion: int,
+    fase_enc: int = 0,
+    fase_tick: int = 0,
+    modo: str = "peor",
+    semilla: int = 0,
+) -> Observado1:
     rng = random.Random(semilla)
 
     def costo(maximo: int, minimo: int) -> int:
@@ -171,12 +177,14 @@ def simular1(e: Escenario1, duracion: int, fase_enc: int = 0, fase_tick: int = 0
 
     if pendiente:
         ventana_max = max(ventana_max, t - t_pendiente)
-    return Observado1(r_max, vencidos, perdidos, flancos, ventana_max, trabajos, duracion,
-                      hiperperiodo1(e))
+    return Observado1(
+        r_max, vencidos, perdidos, flancos, ventana_max, trabajos, duracion, hiperperiodo1(e)
+    )
 
 
-def campana1(e: Escenario1, hiperperiodos: int = 3, fases: int = 6,
-             semilla: int = 1) -> list[Observado1]:
+def campana1(
+    e: Escenario1, hiperperiodos: int = 3, fases: int = 6, semilla: int = 1
+) -> list[Observado1]:
     """Instante crítico (todo en 0), el tick justo antes de un flanco y fases
     al azar, en modo 'peor' y 'aleatorio'."""
     h = hiperperiodo1(e)
@@ -250,8 +258,9 @@ def simular0(e: Escenario0, duracion: int, fase: int = 0) -> Observado0:
     return Observado0(cola_max, descartadas, producidas, primer)
 
 
-def campana0(e: Escenario0, duracion: int = 5_000_000, fases: int = 8,
-             semilla: int = 1) -> list[Observado0]:
+def campana0(
+    e: Escenario0, duracion: int = 5_000_000, fases: int = 8, semilla: int = 1
+) -> list[Observado0]:
     rng = random.Random(semilla)
     fs = [0, 1, e.dormir] + [rng.randrange(1, e.periodo_muestra) for _ in range(fases)]
     return [simular0(e, duracion, f) for f in fs]
@@ -266,8 +275,10 @@ def _us(x: int | None) -> str:
 
 def main() -> None:
     print("## Núcleo 1: análisis frente a simulación\n")
-    print("| Escenario | R análisis (us) | R simulado (us) | Vencidos | Pulsos análisis "
-          "| Perdidos / flancos | Ventana análisis / simulada (us) | Simulado |")
+    print(
+        "| Escenario | R análisis (us) | R simulado (us) | Vencidos | Pulsos análisis "
+        "| Perdidos / flancos | Ventana análisis / simulada (us) | Simulado |"
+    )
     print("|---|---|---|---|---|---|---|---|")
     for e in rta.escenarios1():
         a = rta.analizar1(e)
@@ -277,24 +288,30 @@ def main() -> None:
         vs = f"{r['ventana_max'] / U:g}" if e.medida == "isr" else "no aplica"
         hp = r["hiperperiodo"]
         n_hp = r["duracion"] / hp
-        print(f"| {e.nombre} | {_us(a.r_control) if a.r_control else 'sin cota'} | "
-              f"{_us(r_sim)} | {r['vencidos']} | "
-              f"{'se pierden' if a.pierde else 'sin pérdida'} | "
-              f"{r['perdidos']} / {r['flancos']} | {va} / {vs} | "
-              f"{r['duracion'] / 1e4:g} ms, {n_hp:.2g} hiperperiodos |")
+        print(
+            f"| {e.nombre} | {_us(a.r_control) if a.r_control else 'sin cota'} | "
+            f"{_us(r_sim)} | {r['vencidos']} | "
+            f"{'se pierden' if a.pierde else 'sin pérdida'} | "
+            f"{r['perdidos']} / {r['flancos']} | {va} / {vs} | "
+            f"{r['duracion'] / 1e4:g} ms, {n_hp:.2g} hiperperiodos |"
+        )
     print("\n## Núcleo 0: análisis frente a simulación\n")
-    print("| Escenario | Desborda (análisis) | Cota de la cola | Cola máxima simulada "
-          "| Descartadas / producidas | Primer descarte |")
+    print(
+        "| Escenario | Desborda (análisis) | Cota de la cola | Cola máxima simulada "
+        "| Descartadas / producidas | Primer descarte |"
+    )
     print("|---|---|---|---|---|---|")
     for e in rta.escenarios0():
         a = rta.analizar0(e)
         obs = campana0(e)
         primeros = [o.t_primer_desborde for o in obs if o.t_primer_desborde is not None]
-        print(f"| {e.nombre} | {'sí' if a.desborde else 'no'} | "
-              f"{a.cota_cola if a.cota_cola is not None else 'no aplica'} | "
-              f"{max(o.cola_max for o in obs)} | "
-              f"{sum(o.descartadas for o in obs)} / {sum(o.producidas for o in obs)} | "
-              f"{f'{min(primeros) / 1e4:.1f} ms' if primeros else 'nunca'} |")
+        print(
+            f"| {e.nombre} | {'sí' if a.desborde else 'no'} | "
+            f"{a.cota_cola if a.cota_cola is not None else 'no aplica'} | "
+            f"{max(o.cola_max for o in obs)} | "
+            f"{sum(o.descartadas for o in obs)} / {sum(o.producidas for o in obs)} | "
+            f"{f'{min(primeros) / 1e4:.1f} ms' if primeros else 'nunca'} |"
+        )
 
 
 if __name__ == "__main__":

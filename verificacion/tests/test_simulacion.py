@@ -24,8 +24,10 @@ def test_simulacion_respeta_el_analisis(e):
 
 
 @pytest.mark.parametrize(
-    "e", [e for e in rta.escenarios1() if rta.analizar1(e).r_control is not None],
-    ids=lambda e: e.nombre)
+    "e",
+    [e for e in rta.escenarios1() if rta.analizar1(e).r_control is not None],
+    ids=lambda e: e.nombre,
+)
 def test_instante_critico_alcanza_la_cota(e):
     # Con todo liberado en 0 y costos máximos, la respuesta simulada es la del
     # análisis: la cota es exacta, no solo segura.

@@ -11,8 +11,9 @@ escrito y calcula las mismas propiedades por analisis de tiempo de respuesta
 (seccion analitico()), marcadas como tales. Ese calculo no reemplaza la
 verificacion: es la cota que el modelo deberia confirmar.
 """
-import math
+
 import argparse
+import math
 import pathlib
 import re
 import subprocess
@@ -23,14 +24,14 @@ U = 10  # unidades por microsegundo
 
 # Supuestos de tiempo de ejecucion en el ESP32 a 240 MHz (ver README).
 SUPUESTOS = dict(
-    TS=30 * U,          # periodo del lazo, tesis tabla 10
-    C_CTRL=10 * U,      # paso de control completo, planta simulada incluida
+    TS=30 * U,  # periodo del lazo, tesis tabla 10
+    C_CTRL=10 * U,  # paso de control completo, planta simulada incluida
     C_CTRL_MIN=2 * U,
-    J=1 * U,            # deteccion del periodo en la espera activa
-    C_ENC=3 * U,        # ISR de flancos con la entrada y salida de interrupcion
+    J=1 * U,  # deteccion del periodo en la espera activa
+    C_ENC=3 * U,  # ISR de flancos con la entrada y salida de interrupcion
     C_ENC_MIN=1 * U,
 )
-F_TESIS = 4591.4         # Hz, maximo medido en la tabla 4
+F_TESIS = 4591.4  # Hz, maximo medido en la tabla 4
 F_PEOR = 1024 * 6000 / 60  # Hz, 1024 pulsos por vuelta (modelo CB-1024) a 6000 rpm
 
 
@@ -43,16 +44,18 @@ def ha_tesis(f):  # semiperiodo de A
 
 
 def nucleo1(nombre, cuad, f, **cambios):
-    p = dict(SUPUESTOS, CUAD="true" if cuad else "false", DE=de_cuad(f), HA=ha_tesis(f),
-             ESCENARIO=nombre)
+    p = dict(
+        SUPUESTOS, CUAD="true" if cuad else "false", DE=de_cuad(f), HA=ha_tesis(f), ESCENARIO=nombre
+    )
     p.update(cambios)
     return "plantilla_nucleo1.xml", p
 
 
 def nucleo0(nombre, periodo_ms, baudios, c_ser_us=20):
-    t_linea = int(round(42 * 10 / baudios * 1e7))
-    return "plantilla_nucleo0.xml", dict(P_M=int(periodo_ms * 1000 * U), C_SER=c_ser_us * U,
-                                         T_LINEA=t_linea, ESCENARIO=nombre)
+    t_linea = round(42 * 10 / baudios * 1e7)
+    return "plantilla_nucleo0.xml", dict(
+        P_M=int(periodo_ms * 1000 * U), C_SER=c_ser_us * U, T_LINEA=t_linea, ESCENARIO=nombre
+    )
 
 
 def generar(nombre, plantilla, p):
@@ -66,8 +69,9 @@ def generar(nombre, plantilla, p):
 
 
 def verificar(verifyta, ruta):
-    r = subprocess.run([verifyta, "-q", "-s", str(ruta)], capture_output=True, text=True,
-                       timeout=600)
+    r = subprocess.run(
+        [verifyta, "-q", "-s", str(ruta)], capture_output=True, text=True, timeout=600
+    )
     return r.stdout + r.stderr
 
 
@@ -142,24 +146,31 @@ def main():
         ("n0_1ms_115200", *nucleo0("muestras cada 1 ms a 115200 baudios", 1, 115200)),
         ("n0_1ms_921600", *nucleo0("muestras cada 1 ms a 921600 baudios", 1, 921600)),
     ]
-    lineas = ["# Salida de verifyta (UPPAAL 5.0.0) por escenario",
-              "# Unidad de tiempo 0.1 us. Supuestos: " +
-              ", ".join(f"{k}={val}" for k, val in SUPUESTOS.items()), ""]
+    lineas = [
+        "# Salida de verifyta (UPPAAL 5.0.0) por escenario",
+        "# Unidad de tiempo 0.1 us. Supuestos: "
+        + ", ".join(f"{k}={val}" for k, val in SUPUESTOS.items()),
+        "",
+    ]
     sin_licencia = False
     for nombre, plantilla, p in escenarios:
         ruta = generar(nombre, plantilla, p)
         out = verificar(v, ruta)
         sin_licencia |= "License" in out
         an = analitico(p) if "nucleo1" in plantilla else analitico0(p)
-        lineas += [f"## {nombre}: {p['ESCENARIO']}",
-                   "parametros: " + ", ".join(f"{k}={val}" for k, val in p.items() if k != "ESCENARIO"),
-                   "verifyta: " + out.strip(),
-                   "analitico (no es verifyta): " + ", ".join(f"{k}={val}" for k, val in an.items()),
-                   ""]
+        lineas += [
+            f"## {nombre}: {p['ESCENARIO']}",
+            "parametros: " + ", ".join(f"{k}={val}" for k, val in p.items() if k != "ESCENARIO"),
+            "verifyta: " + out.strip(),
+            "analitico (no es verifyta): " + ", ".join(f"{k}={val}" for k, val in an.items()),
+            "",
+        ]
         print(nombre, resumen(out), an)
     if sin_licencia:
-        lineas.append("## verifyta no verifico: la licencia instalada no cubre el verificador. "
-                      "Limites calculados en forma analitica.")
+        lineas.append(
+            "## verifyta no verifico: la licencia instalada no cubre el verificador. "
+            "Limites calculados en forma analitica."
+        )
         ts, j, ce = SUPUESTOS["TS"], SUPUESTOS["J"], SUPUESTOS["C_ENC"]
         de = de_cuad(F_TESIS)
         lineas += [
@@ -177,27 +188,57 @@ def main():
     # Limites de los supuestos (biseccion sobre la consulta indicada).
     lineas.append("## Limites por biseccion")
     lims = [
-        ("C_CTRL maximo con TESIS a 4591 Hz (consulta A[] !vencido)",
-         lambda c: generar("bis", *nucleo1("bis", False, F_TESIS, C_CTRL=c)), 2 * U, 60 * U, 0),
-        ("C_CTRL maximo con CUAD a 4591 Hz (A[] !vencido)",
-         lambda c: generar("bis", *nucleo1("bis", True, F_TESIS, C_CTRL=c)), 2 * U, 60 * U, 0),
-        ("C_ENC maximo con CUAD a 4591 Hz (A[] !perdido)",
-         lambda c: generar("bis", *nucleo1("bis", True, F_TESIS, C_ENC=c)), 1 * U, 100 * U, 1),
-        ("C_ENC maximo con CUAD a 102.4 kHz (A[] !perdido)",
-         lambda c: generar("bis", *nucleo1("bis", True, F_PEOR, C_ENC=c, C_ENC_MIN=1)), 1, 100, 1),
-        ("HA minimo con TESIS (semiperiodo de A, 0.1 us): se busca el mayor "
-         "1e7/(2 HA) en Hz que cumple A[] !perdido",
-         None, None, None, None),
+        (
+            "C_CTRL maximo con TESIS a 4591 Hz (consulta A[] !vencido)",
+            lambda c: generar("bis", *nucleo1("bis", False, F_TESIS, C_CTRL=c)),
+            2 * U,
+            60 * U,
+            0,
+        ),
+        (
+            "C_CTRL maximo con CUAD a 4591 Hz (A[] !vencido)",
+            lambda c: generar("bis", *nucleo1("bis", True, F_TESIS, C_CTRL=c)),
+            2 * U,
+            60 * U,
+            0,
+        ),
+        (
+            "C_ENC maximo con CUAD a 4591 Hz (A[] !perdido)",
+            lambda c: generar("bis", *nucleo1("bis", True, F_TESIS, C_ENC=c)),
+            1 * U,
+            100 * U,
+            1,
+        ),
+        (
+            "C_ENC maximo con CUAD a 102.4 kHz (A[] !perdido)",
+            lambda c: generar("bis", *nucleo1("bis", True, F_PEOR, C_ENC=c, C_ENC_MIN=1)),
+            1,
+            100,
+            1,
+        ),
+        (
+            "HA minimo con TESIS (semiperiodo de A, 0.1 us): se busca el mayor "
+            "1e7/(2 HA) en Hz que cumple A[] !perdido",
+            None,
+            None,
+            None,
+            None,
+        ),
     ]
     for desc, crear, lo, hi, idx in lims:
         if crear is None:
             # frecuencia maxima del metodo de la tesis: biseccion sobre HA
             def crear_ha(ha_neg):
                 return generar("bis", *nucleo1("bis", False, F_TESIS, HA=-ha_neg))
+
             # mayor -HA que cumple = menor HA que cumple
             r = biseccion(v, crear_ha, -2000, -1, 1)
             ha = -r if r is not None else None
-            txt = f"{desc}: HA = {ha} -> f max = {1e7 / (2 * ha):.0f} Hz" if ha else f"{desc}: ninguno"
+            txt = (
+                f"{desc}: HA = {ha} -> f max = {1e7 / (2 * ha):.0f} Hz"
+                if ha
+                else f"{desc}: ninguno"
+            )
         else:
             r = biseccion(v, crear, lo, hi, idx)
             txt = f"{desc}: {r} (x0.1 us)" if r is not None else f"{desc}: ninguno en el rango"
