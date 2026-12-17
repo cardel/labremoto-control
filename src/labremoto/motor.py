@@ -16,10 +16,20 @@ Ecuaciones::
     dd/dt    = wm / n - wl
     Jl dwl/dt = k d + cs (wm / n - wl) - bl wl
 
-``Tf = -cf(x) wm`` es el par del freno, que la p. 39 atribuye a corrientes
-parásitas: un par opuesto al giro y proporcional a la velocidad. El codificador
-va en el eje de salida, con la escala de la p. 63: el canal A da 500 Hz por
-voltio con 1024 pulsos por vuelta.
+``Tf = -cf(x) wm`` es el par del freno. La p. 39 dice que sale de corrientes
+parásitas y que se opone al par del motor; que sea proporcional a la velocidad
+es un supuesto de este modelo, el de un freno de corrientes parásitas a baja
+velocidad. El codificador va en el eje de salida, con la escala de la p. 63: el
+canal A da 500 Hz por voltio con 1024 pulsos por vuelta.
+
+Las ecuaciones son las del control por armadura. La tesis selecciona el control
+por campo (p. 31 y 32). Con la inductancia de armadura pequeña, el modelo de
+control por campo de Kuo (corriente de armadura constante, par proporcional a
+la corriente de campo y rozamiento viscoso ``bm``) tiene la misma función de
+transferencia con ``bm = Kt Ke / R``: ``matrices_campo()`` lo arma y
+``tests/test_motor.py`` comprueba que el ajuste a la ec. (7) es el mismo. Lo que
+no es equivalente es el canal de corriente y el límite de 2 A, que aquí son
+variables de un accionamiento por armadura equivalente y no medidas del ES151.
 
 Las páginas son las impresas al pie del documento de 2010.
 """
@@ -42,7 +52,8 @@ RELACION_REDUCTOR = 30.0
 """Relación motor a eje de salida, p. 32 (tablas 2 y 3 dan 33.5 y la tesis adopta la de fábrica)."""
 
 PULSOS_REFERENCIA = 1024
-"""Pulsos por vuelta del CB-1024L (p. 33, tabla 16), con los que vale V = f/500 (p. 63)."""
+"""Pulsos por vuelta, por el nombre del CB-1024L (p. 33); la tabla 16 solo dice resolución alta.
+Con 1024 vale V = f/500 (p. 63)."""
 
 CORRIENTE_MAXIMA_A = 2.0
 """Máxima corriente de armadura, tabla 15 (p. 94); la p. 39 la mide con el freno a tope."""
@@ -103,6 +114,20 @@ AJUSTE = {
 }
 
 
+CERO_EC7_RAD_S = 916.1 / 68.42
+"""Cero de la ec. (7) en el semiplano derecho, s = +13.39 rad/s."""
+
+# Resultado de ``ajustar(con_retardo=False, cero=True)``: el factor (1 - s/13.39) de la
+# ec. (7) en cascada con el motor, sin retardo. tests/test_motor.py lo comprueba.
+AJUSTE_CERO = {
+    "ka": 17.04819,
+    "jm": 2.952165e-05,
+    "k": 0.5246915,
+    "jl": 0.01715567,
+    "retardo": 0.0,
+}
+
+
 def parametros_ajustados(**cambios: float) -> ParametrosMotor:
     """Parámetros del ajuste a la ec. (7); ``cambios`` reemplaza los que se pidan."""
     p = ParametrosMotor(
@@ -137,10 +162,36 @@ def matrices(p: ParametrosMotor) -> tuple[np.ndarray, np.ndarray, np.ndarray, np
     return A, bu, bf, c
 
 
-def funcion_transferencia(p: ParametrosMotor | None = None) -> modelos.ModeloContinuo:
-    """Velocidad en V frente a la entrada en V, sin freno, sin retardo y sin no linealidades."""
+def matrices_campo(p: ParametrosMotor) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Matrices del control por campo (Kuo), el modo que la tesis selecciona en las p. 31 y 32.
+
+    El primer estado es la corriente de campo: ``L di/dt = Ka u - R i``. La armadura va a
+    corriente constante, así que el par es ``Kt i`` y no hay fuerza contraelectromotriz en
+    el circuito; el amortiguamiento que en el control por armadura pone ``Kt Ke / R`` lo
+    pone aquí un rozamiento viscoso ``bm`` de ese mismo valor. Solo sirve para comprobar
+    que las dos formas dan el mismo ajuste a la ec. (7).
+    """
+    A, bu, bf, c = matrices(replace(p, ke=0.0, bm=p.bm + p.kt * p.ke / p.r))
+    return A, bu, bf, c
+
+
+def _salida_con_cero(A: np.ndarray, c: np.ndarray) -> np.ndarray:
+    """Fila de salida de (1 - s/13.39) por el motor: c - c A / z, porque c B = 0."""
+    return c - c @ A / CERO_EC7_RAD_S
+
+
+def funcion_transferencia(
+    p: ParametrosMotor | None = None, cero: bool = False
+) -> modelos.ModeloContinuo:
+    """Velocidad en V frente a la entrada en V, sin freno, sin retardo y sin no linealidades.
+
+    Con ``cero`` multiplica por el factor (1 - s/13.39) de la ec. (7); entonces conviene
+    pasar los parámetros de ``AJUSTE_CERO``.
+    """
     p = parametros_ajustados() if p is None else p
     A, bu, _, c = matrices(p)
+    if cero:
+        c = _salida_con_cero(A, c)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         num, den = sig.ss2tf(A, bu[:, None], c[None, :], np.zeros((1, 1)))
@@ -360,9 +411,21 @@ class Ajuste:
     r2: float
 
 
-def escalon_continuo(p: ParametrosMotor, t: np.ndarray, con_retardo: bool = True) -> np.ndarray:
-    """Escalón de 1 V del modelo lineal (sin límite de corriente), con su retardo puro."""
-    A, bu, _, c = matrices(p)
+def escalon_continuo(
+    p: ParametrosMotor,
+    t: np.ndarray,
+    con_retardo: bool = True,
+    cero: bool = False,
+    control: str = "armadura",
+) -> np.ndarray:
+    """Escalón de 1 V del modelo lineal (sin límite de corriente), con su retardo puro.
+
+    ``cero`` agrega el factor (1 - s/13.39) de la ec. (7) a la salida; ``control="campo"``
+    usa ``matrices_campo``.
+    """
+    A, bu, _, c = matrices(p) if control == "armadura" else matrices_campo(p)
+    if cero:
+        c = _salida_con_cero(A, c)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         _, y = sig.step((A, bu[:, None], c[None, :], np.zeros((1, 1))), T=t)
@@ -370,13 +433,24 @@ def escalon_continuo(p: ParametrosMotor, t: np.ndarray, con_retardo: bool = True
     return np.interp(t - tau, t, y, left=0.0)
 
 
-def ajustar(con_retardo: bool = True, duracion: float = 5.0, muestras: int = 5001) -> Ajuste:
+def ajustar(
+    con_retardo: bool = True,
+    duracion: float = 5.0,
+    muestras: int = 5001,
+    cero: bool = False,
+    control: str = "armadura",
+) -> Ajuste:
     """Mínimos cuadrados sobre el escalón de 1 V de la ec. (7) durante 5 s, como en la p. 36.
 
     Se ajustan Ka, Jm, k y Jl (en logaritmo) y, si ``con_retardo``, un retardo puro
     a la entrada. R, L, Kt, Ke, n e imax quedan fijos; bm, cs y bl valen cero
     porque el escalón no los distingue de la fuerza contraelectromotriz.
+
+    Con ``cero`` el retardo se reemplaza por el factor (1 - s/13.39) de la ec. (7)
+    en cascada, que no es físico pero da la misma forma que la ec. (7). Con
+    ``control="campo"`` se ajusta el modelo de ``matrices_campo``.
     """
+    con_retardo = con_retardo and not cero
     t = np.linspace(0.0, duracion, muestras)
     ref = escalon_continuo_ec7(t)
     base = parametros_ajustados()
@@ -389,9 +463,13 @@ def ajustar(con_retardo: bool = True, duracion: float = 5.0, muestras: int = 500
     q0 = np.log([10.0, 3e-5, 0.5, 0.02])
     if con_retardo:
         q0 = np.append(q0, 0.05)
-    r = least_squares(lambda q: escalon_continuo(armar(q), t) - ref, q0, xtol=1e-12)
+
+    def escalon(p: ParametrosMotor) -> np.ndarray:
+        return escalon_continuo(p, t, cero=cero, control=control)
+
+    r = least_squares(lambda q: escalon(armar(q)) - ref, q0, xtol=1e-12)
     p = armar(r.x)
-    y = escalon_continuo(p, t)
+    y = escalon(p)
     e = y - ref
     return Ajuste(
         parametros=p,

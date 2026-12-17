@@ -12,11 +12,8 @@ from labremoto.pid import PIDDiscreto
 from labremoto.planta import PLANTAS, crear_planta
 from labremoto.simulacion import lazo_abierto, lazo_cerrado, metricas_escalon
 
-FLANCOS = {0.6, 0.7, 0.8, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8}
-
-
-def _tol5(v):
-    return 0.2 + 0.05 * v
+# Filas de la tabla 5 que la ec. (7) ya no cumple (tests/test_modelos.py).
+FALLAN_EC7_TABLA5 = [0.6, 0.7, 0.8, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]
 
 
 def _mag(modelo, f_hz):
@@ -44,19 +41,53 @@ def test_ajuste_reproduce_los_parametros_guardados(ajuste):
 
 
 def test_calidad_del_ajuste_con_retardo(ajuste):
-    """Escalón de 1 V de la ec. (7) durante 5 s: RMS de 0.037 V y R² de 0.9992."""
-    assert ajuste.rms < 0.04
-    assert ajuste.error_maximo < 0.18
-    assert ajuste.r2 > 0.999
-    assert ajuste.parametros.retardo == pytest.approx(1 / 13.39, rel=0.2)
+    """Escalón de 1 V de la ec. (7) durante 5 s: RMS de 0.0370 V y R² de 0.99921."""
+    assert ajuste.rms == pytest.approx(0.03702, rel=1e-3)
+    assert ajuste.error_maximo == pytest.approx(0.1706, rel=1e-3)
+    assert 1 - ajuste.r2 == pytest.approx(7.92e-4, rel=1e-2)
+    # Entre el término lineal del cero, 1/13.39 = 75 ms, y el arranque de la medida en la
+    # figura 27, unos 0.2 s después del escalón.
+    assert 1 / mo.CERO_EC7_RAD_S < ajuste.parametros.retardo < 0.2
 
 
 def test_sin_retardo_el_motor_no_alcanza_el_pico():
     """Un motor DC no da el cero en +13.39 rad/s de la ec. (7): sin retardo, RMS de 0.20 V."""
     a = mo.ajustar(con_retardo=False)
     assert a.parametros.retardo == 0.0
-    assert a.rms > 0.19
-    assert a.modelo.max() < 6.1 < a.referencia.max()
+    assert a.rms == pytest.approx(0.2006, rel=1e-3)
+    assert a.modelo.max() == pytest.approx(6.004, abs=1e-3)
+    assert a.modelo.max() < a.referencia.max() - 0.4
+
+
+@pytest.fixture(scope="module")
+def ajuste_cero():
+    return mo.ajustar(con_retardo=False, cero=True)
+
+
+def test_variante_con_el_cero_de_la_ec7(ajuste_cero):
+    """El factor (1 - s/13.39) en cascada reproduce la ec. (7), con el subimpulso inicial."""
+    p = ajuste_cero.parametros
+    for nombre, valor in mo.AJUSTE_CERO.items():
+        assert getattr(p, nombre) == pytest.approx(valor, rel=1e-5, abs=1e-12), nombre
+    assert ajuste_cero.rms == pytest.approx(0.00244, rel=1e-2)
+    assert ajuste_cero.error_maximo == pytest.approx(0.0082, rel=1e-2)
+    assert ajuste_cero.modelo.min() < -0.15  # menos de un conteo de 0.2 V: la medida no lo ve
+    g = mo.funcion_transferencia(p, cero=True)
+    assert g.ganancia_dc() == pytest.approx(m.servo_velocidad().ganancia_dc(), rel=2e-3)
+
+
+def test_control_por_campo_da_el_mismo_ajuste(ajuste):
+    """El modelo de control por campo de Kuo y el de armadura ajustan igual la ec. (7)."""
+    c = mo.ajustar(control="campo")
+    assert c.rms == pytest.approx(ajuste.rms, rel=1e-4)
+    assert np.max(np.abs(c.modelo - ajuste.modelo)) < 1e-3
+    pa, pc = ajuste.parametros, c.parametros
+    assert pc.retardo == pytest.approx(pa.retardo, rel=1e-3)
+    assert pc.jm == pytest.approx(pa.jm, rel=0.01)  # absorbe el término Kt Ke / (R Jm)
+    for nombre in ("ka", "k", "jl"):
+        assert getattr(pc, nombre) == pytest.approx(getattr(pa, nombre), rel=1e-4), nombre
+    A, _, _, _ = mo.matrices_campo(pc)
+    assert A[0, 1] == 0.0  # sin fuerza contraelectromotriz en el circuito de campo
 
 
 def test_ganancia_dc_frente_a_ec7_y_tabla4():
@@ -89,13 +120,27 @@ def test_escalon_discreto_frente_a_figura27(escalon_motor, ajuste):
     assert np.max(np.abs(c.y - ref)) < 0.02
 
 
-def test_tabla5_fuera_de_los_flancos_salvo_dos_filas():
-    """30 de 32 filas; en 2.1 y 3.0 Hz el motor cae más rápido que la medida."""
-    g = mo.funcion_transferencia()
-    fuera = [(f, v) for f, v in d.TABLA5 if f not in FLANCOS]
-    malas = [f for f, v in fuera if abs(_mag(g, f) - v) > _tol5(v)]
-    assert len(fuera) == 32
-    assert malas == [2.1, 3.0]
+def _filas_fuera(modelo):
+    return [f for f, v in d.TABLA5 if not d.dentro_de_tabla5(_mag(modelo, f), v)]
+
+
+def test_tabla5_con_el_retardo_pierde_las_frecuencias_altas():
+    """Además de las filas que la ec. (7) no cumple, el motor con retardo pierde ocho.
+
+    En 2.1 Hz y de 2.9 a 4.0 Hz cae más rápido que la medida: el retardo es pasatodo y no da
+    el factor |1 - jw/13.39| del cero de la ec. (7), que vale 1.37 en 2 Hz y 1.73 en 3 Hz.
+    """
+    malas = _filas_fuera(mo.funcion_transferencia())
+    extra = [f for f in malas if f not in FALLAN_EC7_TABLA5]
+    assert extra == [2.1, 2.9, 3.0, 3.6, 3.7, 3.8, 3.9, 4.0]
+    assert [f for f in malas if f in FALLAN_EC7_TABLA5] == [0.6, 0.7, 0.8, 1.1, 1.2, 1.3, 1.4]
+    assert abs(1 - 2j * np.pi * 2 / mo.CERO_EC7_RAD_S) == pytest.approx(1.37, abs=5e-3)
+    assert abs(1 - 2j * np.pi * 3 / mo.CERO_EC7_RAD_S) == pytest.approx(1.73, abs=5e-3)
+
+
+def test_tabla5_con_el_cero_falla_las_mismas_filas_que_la_ec7():
+    g = mo.funcion_transferencia(mo.parametros_ajustados(**mo.AJUSTE_CERO), cero=True)
+    assert _filas_fuera(g) == FALLAN_EC7_TABLA5
 
 
 def test_tabla5_pico_de_resonancia():

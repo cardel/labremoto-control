@@ -87,7 +87,12 @@ def pid_velocidad(destino: Path) -> Path:
     ax.plot(
         d.FIG72_TIEMPO_PRIMER_MAXIMO_S, d.FIG72_PRIMER_MAXIMO, "s", label="fig. 72, primer máximo"
     )
-    ax.plot(d.FIG73_TIEMPO_PICO_S, d.FIG73_PICO, "o", label="fig. 73, pico")
+    ax.plot(
+        [d.FIG73_TIEMPO_PRIMER_MAXIMO_S, d.FIG73_TIEMPO_PICO_S],
+        [d.FIG73_PRIMER_MAXIMO, d.FIG73_PICO],
+        "o",
+        label="fig. 73, dos primeros máximos (no concuerda con la 72)",
+    )
     ax.axhline(1.0, color="gray", lw=0.8)
     ax.set(
         xlabel="tiempo (s)",
@@ -127,9 +132,10 @@ def estatica_y_disturbio(destino: Path) -> Path:
 
 
 def motor_ajuste(destino: Path) -> Path:
-    """Escalón de la ec. (7) frente al motor físico ajustado, con y sin retardo de entrada."""
+    """Escalón de la ec. (7) frente al motor físico ajustado: retardo, cero o ninguno."""
     con = mo.ajustar()
     sin = mo.ajustar(con_retardo=False)
+    cero = mo.ajustar(con_retardo=False, cero=True)
     fig, ax = plt.subplots(figsize=(6.4, 3.6))
     ax.plot(con.t, con.referencia, "k", lw=2.2, alpha=0.35, label="ec. (7)")
     ax.plot(
@@ -138,6 +144,9 @@ def motor_ajuste(destino: Path) -> Path:
         label=f"motor con retardo de {con.parametros.retardo * 1e3:.0f} ms (RMS {con.rms:.3f} V)",
     )
     ax.plot(sin.t, sin.modelo, "--", label=f"motor sin retardo (RMS {sin.rms:.3f} V)")
+    ax.plot(
+        cero.t, cero.modelo, ":", label=f"motor con el factor (1 - s/13.39) (RMS {cero.rms:.4f} V)"
+    )
     ax.set(xlabel="tiempo (s)", ylabel="velocidad (V)", title="Motor DC ajustado al escalón de 1 V")
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8)
