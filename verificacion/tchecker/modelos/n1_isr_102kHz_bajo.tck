@@ -1,5 +1,5 @@
 system:nucleo1
-# modo=isr variante=bajo TS=300 C_CTRL=100 C_CTRL_MIN=20 J=10 C_ENC=30 C_ENC_MIN=10 DE=24 HA=48
+# modo=isr variante=bajo TS=300 C_CTRL=110 C_CTRL_MIN=20 J=10 C_ENC=30 C_ENC_MIN=10 DE=24 HA=48
 event:tau
 event:liberar
 event:flanco
@@ -26,7 +26,7 @@ edge:Reloj:Periodo:Periodo:liberar{provided: t==300 : do: if trabajo==1 then ven
 process:Control
 location:Control:Espera{initial:}
 location:Control:Ejecuta0{invariant: w<=10+k*30}
-location:Control:Ejecuta1{invariant: w<=110+k*30}
+location:Control:Ejecuta1{invariant: w<=120+k*30}
 location:Control:Suspendida0
 location:Control:Suspendida1
 location:Control:Retrasada

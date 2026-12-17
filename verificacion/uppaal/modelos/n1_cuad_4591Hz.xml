@@ -6,7 +6,7 @@
 // Unidad de tiempo: 0.1 us. Parametros generados por generar_y_verificar.py.
 // Escenario: cuadratura con ISR, f = 4591.4 Hz
 const int TS = 300;          // periodo del lazo (tesis: 30 us)
-const int C_CTRL = 100;  // peor tiempo de un paso de control (supuesto)
+const int C_CTRL = 110;  // peor tiempo de un paso de control (supuesto)
 const int C_CTRL_MIN = 20;
 const int J = 10;            // retraso de la espera activa en detectar el periodo
 const int C_ENC = 30;    // peor tiempo de la ISR, entrada y salida incluidas (supuesto)

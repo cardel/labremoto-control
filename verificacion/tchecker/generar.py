@@ -28,7 +28,7 @@ AQUI = pathlib.Path(__file__).resolve().parent
 MODELOS = AQUI / "modelos"
 TRAZAS = AQUI / "trazas"
 U = 10
-SUPUESTOS = dict(TS=30 * U, C_CTRL=10 * U, C_CTRL_MIN=2 * U, J=1 * U, C_ENC=3 * U, C_ENC_MIN=1 * U)
+SUPUESTOS = dict(TS=30 * U, C_CTRL=11 * U, C_CTRL_MIN=2 * U, J=1 * U, C_ENC=3 * U, C_ENC_MIN=1 * U)
 F_TESIS = 4591.4
 F_PEOR = 1024 * 6000 / 60
 KMAX = 64          # tope del contador de ISR por paso; si se alcanza se marca 'saturado'

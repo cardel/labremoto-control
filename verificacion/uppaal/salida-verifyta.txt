@@ -1,25 +1,25 @@
 # Salida de verifyta (UPPAAL 5.0.0) por escenario
-# Unidad de tiempo 0.1 us. Supuestos: TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10
+# Unidad de tiempo 0.1 us. Supuestos: TS=300, C_CTRL=110, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10
 
 ## n1_tesis_4591Hz: tesis, f = 4591.4 Hz (tabla 4)
-parametros: TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=false, DE=544, HA=1088
+parametros: TS=300, C_CTRL=110, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=false, DE=544, HA=1088
 verifyta: License does not cover verifier.
-analitico (no es verifyta): vencido=False, perdido=False, respuesta=110
+analitico (no es verifyta): vencido=False, perdido=False, respuesta=120
 
 ## n1_tesis_102kHz: tesis, f = 102.4 kHz (1024 ppr a 6000 rpm)
-parametros: TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=false, DE=24, HA=48
+parametros: TS=300, C_CTRL=110, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=false, DE=24, HA=48
 verifyta: License does not cover verifier.
-analitico (no es verifyta): vencido=False, perdido=True, respuesta=110
+analitico (no es verifyta): vencido=False, perdido=True, respuesta=120
 
 ## n1_cuad_4591Hz: cuadratura con ISR, f = 4591.4 Hz
-parametros: TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=true, DE=544, HA=1088
+parametros: TS=300, C_CTRL=110, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=true, DE=544, HA=1088
 verifyta: License does not cover verifier.
-analitico (no es verifyta): vencido=False, perdido=False, respuesta=140
+analitico (no es verifyta): vencido=False, perdido=False, respuesta=150
 
 ## n1_cuad_102kHz: cuadratura con ISR, f = 102.4 kHz
-parametros: TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=true, DE=24, HA=48
+parametros: TS=300, C_CTRL=110, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10, CUAD=true, DE=24, HA=48
 verifyta: License does not cover verifier.
-analitico (no es verifyta): vencido=True, perdido=True, respuesta=3080
+analitico (no es verifyta): vencido=True, perdido=True, respuesta=3240
 
 ## n0_10ms_115200: muestras cada 10 ms a 115200 baudios
 parametros: P_M=100000, C_SER=200, T_LINEA=36458

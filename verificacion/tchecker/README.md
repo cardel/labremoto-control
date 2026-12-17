@@ -39,6 +39,9 @@ pruebas de cordura quedan en `.gitignore` y `verificar.sh` las regenera.
 
 ## Resultados (17 de diciembre de 2026)
 
+Con `C_CTRL` de 11 us, que cubre el paso con el motor. Con los 10 us anteriores los
+veredictos eran los mismos.
+
 | Escenario | Plazo del PID | Pulsos | Desborde serie |
 |---|---|---|---|
 | Tesis, 4591.4 Hz (tabla 4) | cumple | sin pérdida | |
@@ -58,8 +61,10 @@ Pruebas de cordura, todas con el error alcanzable: paso de control de 40 us
 (mayor que Ts) vence el plazo; ISR de 60 us a 4591.4 Hz pierde pulsos;
 formatear una línea en 7 ms con muestras cada 10 ms desborda la cola.
 
-Búsquedas por bisección (0.1 us): el peor tiempo de respuesta del paso es 110
-con el método de la tesis y con PCNT, y 140 con ISR a 4591.4 Hz. El mayor
+Búsquedas por bisección (0.1 us), con `C_CTRL` de 11 us: el peor tiempo de
+respuesta del paso es 120 con el método de la tesis y con PCNT, y 150 con ISR a
+4591.4 Hz. Con PCNT, `../rta.py` da 130 porque suma 1 us de `C_PCNT` (leer el
+contador); este modelo no tiene esa lectura. El mayor
 `C_CTRL` sin vencer el plazo es 289 con el método de la tesis y 259 con ISR a
 4591.4 Hz; el cálculo analítico de `../uppaal/` da 290 y 260 porque no cuenta
 el caso en que el paso termina en el mismo instante en que se libera el

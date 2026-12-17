@@ -66,18 +66,19 @@ def _esc(nombre):
 @pytest.mark.parametrize(
     ("nombre", "r", "cumple", "pierde"),
     [
-        ("tesis 4591 Hz, Ts 30 us", 110, True, False),
-        ("tesis 102.4 kHz, Ts 30 us", 110, True, True),
-        ("ISR 4591 Hz, Ts 30 us", 140, True, False),
+        # R sube 1 us con cada escenario al pasar C_CTRL de 10 a 11 us; los veredictos no cambian.
+        ("tesis 4591 Hz, Ts 30 us", 120, True, False),
+        ("tesis 102.4 kHz, Ts 30 us", 120, True, True),
+        ("ISR 4591 Hz, Ts 30 us", 150, True, False),
         ("ISR 102.4 kHz, Ts 30 us", None, False, True),
-        ("PCNT 4591 Hz, Ts 30 us", 120, True, False),
-        ("PCNT 102.4 kHz, Ts 30 us", 120, True, False),
-        ("tesis 4591 Hz, PID 1 ms", 110, True, True),
-        ("ISR 4591 Hz, PID 1 ms", 140, True, False),
+        ("PCNT 4591 Hz, Ts 30 us", 130, True, False),
+        ("PCNT 102.4 kHz, Ts 30 us", 130, True, False),
+        ("tesis 4591 Hz, PID 1 ms", 120, True, True),
+        ("ISR 4591 Hz, PID 1 ms", 150, True, False),
         ("ISR 102.4 kHz, PID 1 ms", None, False, True),
-        ("PCNT 102.4 kHz, PID 1 ms", 120, True, False),
-        ("ISR 4591 Hz, Ts 30 us, con tick", 170, True, False),
-        ("PCNT 102.4 kHz, Ts 30 us, con tick", 150, True, False),
+        ("PCNT 102.4 kHz, PID 1 ms", 130, True, False),
+        ("ISR 4591 Hz, Ts 30 us, con tick", 180, True, False),
+        ("PCNT 102.4 kHz, Ts 30 us, con tick", 160, True, False),
     ],
 )
 def test_escenarios_nucleo1(nombre, r, cumple, pierde):

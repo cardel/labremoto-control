@@ -8,7 +8,7 @@ serie para las muestras?
 |---|---|
 | `rta.py` | Análisis de tiempo de respuesta con prioridades fijas (Joseph y Pandya, con fluctuación y bloqueo), condición de pérdida de flancos y capacidad del enlace serie |
 | `simular_planificacion.py` | Simulador de eventos discretos de los dos núcleos con los mismos parámetros; corre varios hiperperiodos y fases, incluida la liberación simultánea |
-| `tests/` | 75 pruebas: casos de libro con resultado conocido, los escenarios y el simulador contra el análisis |
+| `tests/` | 75 pruebas: casos de libro con resultado conocido, los escenarios y el simulador contra el análisis; `pytest` desde la raíz las corre junto con las de `tests/` |
 | `uppaal/` | Modelo de autómatas temporizados; sin verificar mientras la licencia no cubra verifyta |
 
 ```bash
@@ -16,9 +16,6 @@ python3 verificacion/rta.py
 python3 verificacion/simular_planificacion.py
 .venv/bin/python -m pytest verificacion/tests
 ```
-
-`pytest` sin argumentos no recoge estas pruebas, porque `pyproject.toml` fija
-`testpaths = ["tests"]`; para incluirlas habría que agregar `verificacion/tests` ahí.
 
 Unidad interna: 0.1 us, la del modelo UPPAAL. A tiempos iguales cuenta primero
 lo que termina: el plazo se cumple si R <= Ts y un flanco se pierde si la
@@ -33,18 +30,18 @@ que el modelo UPPAAL no tiene.
 
 | Escenario | R análisis (us) | R simulado (us) | Plazo | Separación (us) | Ventana (us) | Flancos |
 |---|---|---|---|---|---|---|
-| Tesis, 4591 Hz, Ts 30 us | 11 | 11 | cumple | 108.8 | 31 | sin pérdida |
-| Tesis, 102.4 kHz, Ts 30 us | 11 | 11 | cumple | 4.8 | 31 | se pierden |
-| ISR, 4591 Hz, Ts 30 us | 14 | 14 | cumple | 54.4 | 3 | sin pérdida |
-| ISR, 102.4 kHz, Ts 30 us | sin cota | 35.5 | se vence | 2.4 | 3 | se pierden |
-| PCNT, 4591 Hz, Ts 30 us | 12 | 12 | cumple | 54.4 | no aplica | sin pérdida |
-| PCNT, 102.4 kHz, Ts 30 us | 12 | 12 | cumple | 2.4 | no aplica | sin pérdida |
-| Tesis, 4591 Hz, PID 1 ms | 11 | 11 | cumple | 108.8 | 1001 | se pierden |
-| ISR, 4591 Hz, PID 1 ms | 14 | 14 | cumple | 54.4 | 3 | sin pérdida |
-| ISR, 102.4 kHz, PID 1 ms | sin cota | 36.9 | cumple en la simulación | 2.4 | 3 | se pierden |
-| PCNT, 102.4 kHz, PID 1 ms | 12 | 12 | cumple | 2.4 | no aplica | sin pérdida |
-| ISR, 4591 Hz, Ts 30 us, con tick | 17 | 17 | cumple | 54.4 | 6 | sin pérdida |
-| PCNT, 102.4 kHz, Ts 30 us, con tick | 15 | 15 | cumple | 2.4 | no aplica | sin pérdida |
+| Tesis, 4591 Hz, Ts 30 us | 12 | 12 | cumple | 108.8 | 31 | sin pérdida |
+| Tesis, 102.4 kHz, Ts 30 us | 12 | 12 | cumple | 4.8 | 31 | se pierden |
+| ISR, 4591 Hz, Ts 30 us | 15 | 15 | cumple | 54.4 | 3 | sin pérdida |
+| ISR, 102.4 kHz, Ts 30 us | sin cota | 40.6 | se vence | 2.4 | 3 | se pierden |
+| PCNT, 4591 Hz, Ts 30 us | 13 | 13 | cumple | 54.4 | no aplica | sin pérdida |
+| PCNT, 102.4 kHz, Ts 30 us | 13 | 13 | cumple | 2.4 | no aplica | sin pérdida |
+| Tesis, 4591 Hz, PID 1 ms | 12 | 12 | cumple | 108.8 | 1001 | se pierden |
+| ISR, 4591 Hz, PID 1 ms | 15 | 15 | cumple | 54.4 | 3 | sin pérdida |
+| ISR, 102.4 kHz, PID 1 ms | sin cota | 41.2 | cumple en la simulación | 2.4 | 3 | se pierden |
+| PCNT, 102.4 kHz, PID 1 ms | 13 | 13 | cumple | 2.4 | no aplica | sin pérdida |
+| ISR, 4591 Hz, Ts 30 us, con tick | 18 | 18 | cumple | 54.4 | 6 | sin pérdida |
+| PCNT, 102.4 kHz, Ts 30 us, con tick | 16 | 16 | cumple | 2.4 | no aplica | sin pérdida |
 
 Donde el análisis da cota, la simulación desde el instante crítico la alcanza
 exactamente. Con ISR a 102.4 kHz el análisis no converge porque supone una ISR
@@ -66,11 +63,31 @@ método de la tesis y hasta 26 us con ISR a 4591 Hz (23 us con tick); la ISR no
 pierde flancos a 4591 Hz si dura hasta 54.4 us y a 102.4 kHz solo hasta 2.4 us;
 el método de la tesis aguanta A hasta 16 129 Hz (14 706 Hz con tick).
 
+`C_CTRL` subió de 10 a 11 us el 17 de diciembre de 2026, cuando el firmware ganó el motor
+con freno (cuatro estados y una cola de 2862 muestras). El paso del motor ya no hace
+operaciones en `double`, que el ESP32 resuelve por software: el límite de corriente usa dos
+constantes en `float` calculadas al configurar, y `fraccion()` usa `floorf`. En el PC
+(`firmware/herramientas/resultados/tiempos_pc.txt`, con `float`) el paso completo con el
+motor y el freno en 3 cuesta 1.05 veces el del servo en la mediana y 1.03 en el percentil 99.
+Es una cota relativa; el valor absoluto sigue siendo un supuesto. Con 11 us ningún veredicto
+de las tablas cambió respecto de los 10 us anteriores.
+
+Tres lecturas que el análisis toma del lado pesimista:
+
+- 102.4 kHz es el máximo que mide el codificador (6000 rpm de la tabla 16 con 1024 pulsos),
+  no una velocidad que la planta alcance: la tabla 4 llega a 4591 Hz.
+- La separación 1/(4f) entre flancos de A y B supone 90° de fase y ciclo útil de 50 %; un
+  codificador con error de fase da separaciones menores. El modo de la tesis también supone
+  un ciclo útil de 50 %.
+- `limpia="fin"` supone que el bit pendiente se limpia al salir de la ISR. En las versiones
+  recientes de ESP-IDF la interrupción por flanco lo limpia al entrar; falta fijar la versión
+  del núcleo Arduino-ESP32 y medirlo (fila de la tabla siguiente).
+
 ## Tiempos que hay que medir en el ESP32
 
 | Parámetro | Supuesto | Cómo medirlo |
 |---|---|---|
-| `C_CTRL`, paso de control | 10 us | `trabajo_max_us` de la orden `TIEMPOS?` |
+| `C_CTRL`, paso de control | 11 us, con el servo o con el motor | `trabajo_max_us` de la orden `TIEMPOS?`, con `MODELO MOTOR` y `RETMOTOR 1` además del servo |
 | `J`, una vuelta de la espera activa | 1 us | pin de prueba que cambia en cada vuelta, o diferencia entre lecturas seguidas de `esp_timer_get_time()` |
 | `C_ENC`, ISR con entrada y salida | 3 us | analizador lógico entre el flanco de A y un pin que la ISR baja al salir |
 | Momento en que se limpia el bit pendiente | al terminar | dos flancos de un generador cada vez más juntos; cambia la ventana de B + C a B |

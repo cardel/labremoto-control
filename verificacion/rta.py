@@ -42,9 +42,12 @@ INF = None  # respuesta sin cota (la iteración no converge)
 SUPUESTOS: dict[str, tuple[int, str]] = {
     "TS": (30 * U, "Tesis, tabla 10: periodo del lazo de 30 us"),
     "C_CTRL": (
-        10 * U,
-        "Supuesto. Unas 1000 instrucciones en el binario (tarea 196, "
-        "Laboratorio::paso 357, RK4 114 + 4 x 20, __divsf3); 6 a 9 us a 240 MHz",
+        11 * U,
+        "Supuesto que cubre el servo y el motor. Camino estático en el binario del "
+        "ESP32: tarea 194, Laboratorio::paso 447, ModeloMotor::paso 105, "
+        "2 x fraccion 23 y tres __divsf3, sin double; unas 900 instrucciones, "
+        "6 a 8 us a 240 MHz. En el PC el paso con motor cuesta 1.05 veces el del "
+        "servo (tiempos_pc.txt); 10 us x 1.05, redondeado hacia arriba",
     ),
     "C_CTRL_MIN": (2 * U, "Supuesto del modelo UPPAAL"),
     "J": (1 * U, "Supuesto. Una vuelta de la espera activa con esp_timer_get_time()"),
@@ -77,7 +80,9 @@ SUPUESTOS: dict[str, tuple[int, str]] = {
 }
 
 F_TESIS = 4591.4  # Hz, máximo medido en la tabla 4 de la tesis
-F_PEOR = 1024 * 6000 / 60  # Hz: 1024 pulsos por vuelta (por el nombre CB-1024) a 6000 rpm
+# Cota pesimista: el máximo que mide el codificador (tabla 16, 6000 rpm) con 1024 pulsos por
+# vuelta (por el nombre CB-1024). La planta no llega ahí: unos 4.6 kHz en la tabla 4.
+F_PEOR = 1024 * 6000 / 60
 APB_HZ = 80_000_000  # reloj APB del ESP32, base del filtro de pulsos del PCNT
 
 

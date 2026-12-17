@@ -25,7 +25,7 @@ U = 10  # unidades por microsegundo
 # Supuestos de tiempo de ejecucion en el ESP32 a 240 MHz (ver README).
 SUPUESTOS = dict(
     TS=30 * U,  # periodo del lazo, tesis tabla 10
-    C_CTRL=10 * U,  # paso de control completo, planta simulada incluida
+    C_CTRL=11 * U,  # paso de control completo, servo o motor simulado incluido
     C_CTRL_MIN=2 * U,
     J=1 * U,  # deteccion del periodo en la espera activa
     C_ENC=3 * U,  # ISR de flancos con la entrada y salida de interrupcion

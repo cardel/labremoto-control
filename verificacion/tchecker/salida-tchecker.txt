@@ -1,13 +1,13 @@
 # TChecker v0.8-71-gd711ace commit d711ace, fecha 2026-12-17
-# TChecker tck-reach, unidad 0.1 us; supuestos TS=300, C_CTRL=100, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10
+# TChecker tck-reach, unidad 0.1 us; supuestos TS=300, C_CTRL=110, C_CTRL_MIN=20, J=10, C_ENC=30, C_ENC_MIN=10
 n1_tesis_4591Hz | vencido=no (24 estados) | perdido=no (24 estados) | saturado=no (24 estados)
 n1_tesis_102kHz | vencido=no (36 estados) | perdido=ALCANZABLE (10 estados) | saturado=no (36 estados)
 n1_isr_4591Hz_sobre | vencido=no (20 estados) | perdido=no (20 estados) | saturado=no (20 estados)
 n1_isr_4591Hz_bajo | vencido=no (20 estados) | perdido=no (20 estados) | saturado=no (20 estados)
-n1_isr_102kHz_sobre | vencido=ALCANZABLE (424 estados) | perdido=ALCANZABLE (12 estados) | saturado=ALCANZABLE (16419 estados)
-n1_isr_102kHz_bajo | vencido=ALCANZABLE (384 estados) | perdido=ALCANZABLE (12 estados) | saturado=ALCANZABLE (7411 estados)
+n1_isr_102kHz_sobre | vencido=ALCANZABLE (357 estados) | perdido=ALCANZABLE (12 estados) | saturado=ALCANZABLE (16558 estados)
+n1_isr_102kHz_bajo | vencido=ALCANZABLE (328 estados) | perdido=ALCANZABLE (12 estados) | saturado=ALCANZABLE (7552 estados)
 n1_pcnt_4591Hz | vencido=no (16 estados) | perdido=no (16 estados) | saturado=no (16 estados)
-n1_pcnt_102kHz | vencido=no (63 estados) | perdido=no (63 estados) | saturado=no (63 estados)
+n1_pcnt_102kHz | vencido=no (64 estados) | perdido=no (64 estados) | saturado=no (64 estados)
 n0_10ms_115200 | desborde=no (83355 estados)
 n0_1ms_115200 | desborde=ALCANZABLE (332 estados)
 n0_1ms_921600 | desborde=no (50498 estados)
@@ -19,10 +19,10 @@ cordura_n0_10ms_CSER7ms (C_SER=7 ms) | desborde=ALCANZABLE (8076 estados)
 
 # Peor tiempo de respuesta del paso de control (0.1 us), por biseccion sobre 'tarde'
 # R = menor cota tal que r > R no es alcanzable al terminar el paso
-tesis 4591 Hz: R = 110
-isr 4591 Hz, sobre: R = 140
-isr 4591 Hz, bajo: R = 140
-pcnt 102.4 kHz: R = 110
+tesis 4591 Hz: R = 120
+isr 4591 Hz, sobre: R = 150
+isr 4591 Hz, bajo: R = 150
+pcnt 102.4 kHz: R = 120
 
 # Mayor C_CTRL sin vencer el plazo (0.1 us), por biseccion sobre 'vencido'
 tesis 4591 Hz: C_CTRL max = 289
