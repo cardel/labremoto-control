@@ -75,11 +75,13 @@ guion escribe desde `web/modelos.json`. En cada periodo la entrada pasa por la
 zona muerta y la saturación, espera en una cola de 2862 periodos (86 ms, el
 retardo del ajuste; `RETMOTOR 0` lo quita), la tensión de armadura se recorta
 a la que deja la corriente en 2 A y el freno resta un par proporcional a la
-velocidad del motor. El codificador genera A y B desde el ángulo del eje de
+velocidad del motor. El paso no tiene operaciones en `double`, que el ESP32
+haría por software: las dos constantes del límite de corriente se calculan
+una vez en `float`. El codificador genera A y B desde el ángulo del eje de
 salida con los pulsos por vuelta de `PPR` (1024 por defecto); la lectura del
 contador y de la cuadratura se multiplica por 1024 / PPR para conservar la
 escala de la tesis. La cola ocupa 11 KB en `float`: con el motor el ESP32 usa
-37 608 bytes de RAM (11.5 %) y 314 245 de flash (24 %). El Uno se compila con
+37 616 bytes de RAM (11.5 %) y 314 153 de flash (24 %). El Uno se compila con
 `LAB_SIN_MOTOR` y no lleva ni el motor ni sus órdenes.
 
 ## Reparto en el ESP32
@@ -189,8 +191,10 @@ WebAssembly para la pestaña Servo (`scripts/compilar_wasm.sh`) y el entorno
 
 ## Qué queda por probar con el hardware
 
-1. Correr `TIEMPOS?` en el ESP32 con planta real y simulada y llevar
-   `trabajo_max_us` al modelo de UPPAAL en lugar de los supuestos.
+1. Correr `TIEMPOS?` en el ESP32 con planta real, con el servo simulado y con
+   `MODELO MOTOR` y `RETMOTOR 1`, y llevar `trabajo_max_us` a `SUPUESTOS` de
+   `verificacion/rta.py` y a los modelos de UPPAAL y TChecker en lugar del
+   supuesto de 11 us.
 2. Medir la latencia de la ISR del codificador con un pin de prueba y un
    osciloscopio.
 3. Confirmar cuántos pulsos por vuelta da el codificador y en qué eje está:

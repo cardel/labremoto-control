@@ -109,9 +109,12 @@
       paso baja a 2 mV y la medida llega un segundo tarde. Kp = 0.03 y Ki = 0.25 son los del experimento de la
       p. 82. Con el modelo identificado el freno limita la velocidad según la ec. (8), p. 40.</p>
     <p class="nota">El motor físico tiene armadura (R, L, Kt, Ke), rotor, reductor de 30 a 1, resorte y volante
-      de carga, ajustados al escalón de la ec. (7). El freno de corrientes parásitas de la p. 39 es un par
-      opuesto y proporcional a la velocidad del motor, calibrado para que la velocidad máxima sea la de la
-      ec. (8) con la corriente en el límite de 2 A. El codificador genera A y B desde el ángulo del eje de
+      de carga, ajustados al escalón de la ec. (7). La tesis usa control por campo (p. 31); para el ajuste
+      la forma de armadura es equivalente, y la corriente que se grafica es la de ese accionamiento
+      equivalente, no una medida del banco. El freno de corrientes parásitas de la p. 39 se opone al par
+      del motor; el modelo lo toma proporcional a la velocidad del motor y lo calibra para que la velocidad
+      máxima sea la de la ec. (8) con la corriente en el límite de 2 A. La carga frenada oscila porque el
+      resorte no tiene amortiguamiento, y la tesis no midió esa respuesta. El codificador genera A y B desde el ángulo del eje de
       salida; con menos pulsos por vuelta la lectura conserva la escala y crecen sus saltos, y con más de
       1024 los flancos llegan a estar más cerca que el periodo de 30 us. El retardo reemplaza el cero en
       +13.4 rad/s de la ec. (7), que un motor DC no produce.</p>

@@ -30,7 +30,7 @@ TRAZAS = AQUI / "trazas"
 U = 10
 SUPUESTOS = dict(TS=30 * U, C_CTRL=11 * U, C_CTRL_MIN=2 * U, J=1 * U, C_ENC=3 * U, C_ENC_MIN=1 * U)
 F_TESIS = 4591.4
-F_PEOR = 1024 * 6000 / 60
+F_PEOR = 1024 * 6000 / 60  # cota: maximo que mide el codificador (tabla 16), no lo que da la planta
 KMAX = 64          # tope del contador de ISR por paso; si se alcanza se marca 'saturado'
 PCNT_LIM = 32767   # contador de 16 bits con signo del PCNT
 
