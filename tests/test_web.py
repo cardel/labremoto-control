@@ -36,10 +36,29 @@ def test_archivos_exportados(exportado):
 
 
 def test_web_del_repositorio_al_dia(exportado):
-    """web/modelos.json del repositorio coincide con lo que exporta el código actual."""
-    assert (RAIZ / "web" / "modelos.json").read_text(encoding="utf-8") == (
-        exportado / "modelos.json"
-    ).read_text(encoding="utf-8")
+    """web/modelos.json del repositorio coincide con lo que exporta el código actual.
+
+    Se compara con tolerancia relativa de 1e-12: scipy en otra plataforma puede
+    discretizar con una diferencia en el último bit.
+    """
+    versionado = json.loads((RAIZ / "web" / "modelos.json").read_text(encoding="utf-8"))
+    actual = json.loads((exportado / "modelos.json").read_text(encoding="utf-8"))
+    _iguales(versionado, actual)
+
+
+def _iguales(a, b, ruta="$"):
+    if isinstance(a, dict):
+        assert isinstance(b, dict) and a.keys() == b.keys(), ruta
+        for k in a:
+            _iguales(a[k], b[k], f"{ruta}.{k}")
+    elif isinstance(a, list):
+        assert isinstance(b, list) and len(a) == len(b), ruta
+        for i, (x, y) in enumerate(zip(a, b, strict=True)):
+            _iguales(x, y, f"{ruta}[{i}]")
+    elif isinstance(a, float) or isinstance(b, float):
+        assert a == pytest.approx(b, rel=1e-12, abs=1e-18), ruta
+    else:
+        assert a == b, ruta
 
 
 def test_main_escribe_en_web(tmp_path, monkeypatch, capsys):

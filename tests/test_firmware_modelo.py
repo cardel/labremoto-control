@@ -11,10 +11,19 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from labremoto import modelos, motor
 from labremoto.planta import ModeloDiscreto
 
 RAIZ = Path(__file__).resolve().parents[1]
+
+
+def _aprox(valor):
+    """scipy puede discretizar con un bit de diferencia según la plataforma."""
+    return pytest.approx(valor, rel=1e-12, abs=1e-18)
+
+
 GUION = RAIZ / "scripts" / "generar_modelo_firmware.py"
 ENCABEZADO = RAIZ / "firmware" / "lib" / "labcore" / "src" / "modelo_servo_generado.h"
 ENCABEZADO_MOTOR = ENCABEZADO.with_name("modelo_motor_generado.h")
@@ -66,9 +75,11 @@ def test_coeficientes_del_encabezado_son_los_de_python():
     ami = arreglo("kAmI")
     for i in range(3):
         for j in range(3):
-            assert ami[3 * i + j] + (1.0 if i == j else 0.0) == d.A[i][j]
-    assert arreglo("kB") == list(d.B)
-    assert arreglo("kC") == list(d.C)
+            assert ami[3 * i + j] + (1.0 if i == j else 0.0) == pytest.approx(
+                d.A[i][j], rel=1e-12, abs=1e-18
+            )
+    assert arreglo("kB") == _aprox(list(d.B))
+    assert arreglo("kC") == _aprox(list(d.C))
     # Término en s negativo, como en la p. 37.
     assert modelos.servo_velocidad().num[1] < 0
 
@@ -79,10 +90,12 @@ def test_coeficientes_del_motor_son_los_de_python():
     ami = _arreglo(texto, "kAmI")
     for i in range(4):
         for j in range(4):
-            assert ami[4 * i + j] + (1.0 if i == j else 0.0) == dm.A[i][j]
-    assert _arreglo(texto, "kBu") == list(dm.Bu)
-    assert _arreglo(texto, "kBf") == list(dm.Bf)
-    assert _arreglo(texto, "kC") == list(dm.C)
+            assert ami[4 * i + j] + (1.0 if i == j else 0.0) == pytest.approx(
+                dm.A[i][j], rel=1e-12, abs=1e-18
+            )
+    assert _arreglo(texto, "kBu") == _aprox(list(dm.Bu))
+    assert _arreglo(texto, "kBf") == _aprox(list(dm.Bf))
+    assert _arreglo(texto, "kC") == _aprox(list(dm.C))
     assert f"kRetardoMuestras = {dm.retardo_muestras};" in texto
     p = motor.parametros_ajustados()
     assert f"kKa = {p.ka!r};" in texto and f"kImax = {p.imax!r};" in texto
