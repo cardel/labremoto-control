@@ -26,3 +26,15 @@ def pi_tesis_lineal():
     planta = crear_planta("servo_velocidad")
     planta._entrada = None
     return lazo_cerrado(planta, PIDDiscreto(**PID_VELOCIDAD_TESIS), 1.0, 10.0)
+
+
+def pytest_terminal_summary(terminalreporter):
+    """Avisa cuando hay pruebas saltadas: casi siempre falta node o el firmware compilado."""
+    saltadas = terminalreporter.stats.get("skipped", [])
+    if saltadas:
+        terminalreporter.write_line(
+            f"AVISO: pruebas saltadas, {len(saltadas)} (falta node o el firmware compilado con "
+            "PlatformIO). `make pruebas` compila el firmware y las corre todas.",
+            yellow=True,
+            bold=True,
+        )

@@ -95,7 +95,8 @@ const PESTANAS = [
       r.corriente.endsWith(" A") }
 ];
 
-const informe = { url, sin_red: sinRed, pestanas: {}, problemas };
+// La ruta del informe es relativa a la raíz, para que no dependa de la máquina.
+const informe = { url: path.relative(raiz, path.join(raiz, "web", "index.html")), sin_red: sinRed, pestanas: {}, problemas };
 let fallo = false;
 if (sinRed) {
   PESTANAS.splice(0, PESTANAS.length, {

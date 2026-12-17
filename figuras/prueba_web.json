@@ -1,5 +1,5 @@
 {
-  "url": "file:///home/cardel/repositorios/labremoto-control/web/index.html",
+  "url": "web/index.html",
   "sin_red": false,
   "pestanas": {
     "servo": {
@@ -12,8 +12,8 @@
     "servo+motor+freno": {
       "planta": "motor",
       "freno": true,
-      "imax": "1.51 A",
-      "error": "0.340",
+      "imax": "0.89 A",
+      "error": "0.134",
       "pulsos": "1024",
       "retardo_ms": "86",
       "ok": true
