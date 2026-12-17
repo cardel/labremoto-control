@@ -7,14 +7,14 @@ from pathlib import Path
 
 import numpy as np
 
-from . import modelos
+from . import modelos, motor
 from .pid import PIDDiscreto
 from .planta import crear_planta
 from .simulacion import lazo_cerrado
 
-# Ganancias y escenarios por defecto del laboratorio web. Solo las del servo en
-# velocidad salen de la tesis (p. 82); las otras dos se escogieron aquí con
-# margen de ganancia mayor que 2 sobre el modelo lineal.
+# Ganancias y escenarios por defecto del laboratorio web. Las del servo en
+# velocidad y las del motor salen de la tesis (p. 82); las de la posición y el
+# filtro se escogieron aquí con margen de ganancia mayor que 2 sobre el modelo lineal.
 ESCENARIOS = {
     "servo_velocidad": {
         "titulo": "Servo: velocidad",
@@ -35,6 +35,16 @@ ESCENARIOS = {
         "t_escalon": 0.0,
         "disturbio": [1.0, 6.0],
         "continuo": modelos.servo_posicion,
+    },
+    "motor": {
+        "titulo": "Motor DC con freno (modelo físico)",
+        "unidad_salida": "V (escala de velocidad)",
+        "pid": {"kp": 0.03, "ki": 0.25, "kd": 0.0, "tf": 0.0},
+        "referencia": 1.0,
+        "duracion": 10.0,
+        "t_escalon": 0.0,
+        "disturbio": [5.0, 6.0],
+        "continuo": motor.funcion_transferencia,
     },
     "filtro": {
         "titulo": "Filtro Butterworth de cuarto orden",
@@ -84,12 +94,15 @@ def modelos_web(ts: float = modelos.PERIODO_MUESTREO_S) -> dict:
     for nombre, esc in ESCENARIOS.items():
         planta = crear_planta(nombre, ts)
         cont = esc["continuo"]()
+        continuo = {"num": list(cont.num), "den": list(cont.den), "pagina": cont.pagina}
+        if nombre == "motor":
+            continuo["retardo"] = planta.parametros.retardo
         plantas[nombre] = {
             "titulo": esc["titulo"],
             "unidad_salida": esc["unidad_salida"],
             "discreto": planta.modelo.como_dict(),
-            "continuo": {"num": list(cont.num), "den": list(cont.den), "pagina": cont.pagina},
-            "no_linealidad_servo": nombre.startswith("servo"),
+            "continuo": continuo,
+            "no_linealidad_servo": nombre.startswith("servo") or nombre == "motor",
             "integrar": nombre == "servo_posicion",
             "limite_salida": list(modelos.RANGO_DAQ_V) if nombre == "filtro" else None,
             "admite_disturbio": esc["disturbio"] is not None,
@@ -99,6 +112,10 @@ def modelos_web(ts: float = modelos.PERIODO_MUESTREO_S) -> dict:
             "t_escalon": esc["t_escalon"],
             "disturbio": esc["disturbio"],
         }
+        if nombre == "motor":
+            plantas[nombre]["tipo"] = "motor"
+            plantas[nombre]["parametros"] = planta.parametros.como_dict()
+            plantas[nombre]["pulsos_referencia"] = motor.PULSOS_REFERENCIA
     return {
         "ts": ts,
         "zona_muerta": modelos.ZONA_MUERTA_V,
@@ -143,6 +160,8 @@ def bode_referencia(nombre: str, w: np.ndarray) -> dict:
     c = g["kp"] + g["ki"] / s + g["kd"] * s / (g["tf"] * s + 1)
     cont = esc["continuo"]()
     lazo = c * np.polyval(cont.num, s) / np.polyval(cont.den, s)
+    if nombre == "motor":
+        lazo = lazo * np.exp(-s * motor.parametros_ajustados().retardo)
     return {
         "w": w.tolist(),
         "mag_db": (20 * np.log10(np.abs(lazo))).tolist(),

@@ -78,6 +78,14 @@ class ModeloDiscreto:
         }
 
 
+def numero_de_pasos(dt: float, periodo: float) -> int:
+    """Cuántos periodos caben en ``dt``; falla si no es un múltiplo entero."""
+    n = round(dt / periodo)
+    if n < 1 or abs(n * periodo - dt) > 1e-9 * max(dt, periodo):
+        raise ValueError("dt tiene que ser un múltiplo entero del periodo")
+    return n
+
+
 class Planta(ABC):
     """Interfaz de una planta muestreada: aplicar entrada, avanzar, leer salida."""
 
@@ -177,18 +185,18 @@ class PlantaSimulada(Planta):
         self._x = nuevo
 
     def avanzar(self, dt: float) -> None:
-        n = round(dt / self.periodo)
-        if n < 1 or abs(n * self.periodo - dt) > 1e-9 * max(dt, self.periodo):
-            raise ValueError("dt tiene que ser un múltiplo entero del periodo")
-        for _ in range(n):
+        for _ in range(numero_de_pasos(dt, self.periodo)):
             self.paso()
 
 
-PLANTAS = ("servo_velocidad", "servo_posicion", "filtro")
+PLANTAS = ("servo_velocidad", "servo_posicion", "filtro", "motor")
 
 
-def crear_planta(nombre: str, ts: float = modelos.PERIODO_MUESTREO_S) -> PlantaSimulada:
-    """Construye una de las tres plantas del laboratorio con su periodo de muestreo."""
+def crear_planta(nombre: str, ts: float = modelos.PERIODO_MUESTREO_S) -> Planta:
+    """Construye una de las plantas del laboratorio con su periodo de muestreo.
+
+    ``motor`` es el modelo físico de ``labremoto.motor``, ajustado a la ec. (7).
+    """
     if nombre == "servo_velocidad":
         d = ModeloDiscreto.desde_continuo(modelos.servo_velocidad(), ts)
         return PlantaSimulada(d, entrada=modelos.no_linealidad_servo, admite_disturbio=True)
@@ -198,6 +206,10 @@ def crear_planta(nombre: str, ts: float = modelos.PERIODO_MUESTREO_S) -> PlantaS
         return PlantaSimulada(
             d, entrada=modelos.no_linealidad_servo, integrar=True, admite_disturbio=True
         )
+    if nombre == "motor":
+        from .motor import PlantaMotor
+
+        return PlantaMotor(ts=ts)
     if nombre == "filtro":
         d = ModeloDiscreto.desde_continuo(modelos.filtro_componentes(), ts)
         return PlantaSimulada(d, limite_salida=modelos.RANGO_DAQ_V)

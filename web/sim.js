@@ -1,10 +1,81 @@
 // Simulación del laboratorio virtual. Repite paso a paso el algoritmo de
-// src/labremoto (planta.py, pid.py, simulacion.py) con los coeficientes que
+// src/labremoto (planta.py, motor.py, pid.py, simulacion.py) con los coeficientes que
 // Python exporta en modelos.json; tests/test_web.py compara ambas salidas.
 (function (raiz) {
   "use strict";
 
-  function crearPlanta(global, p) {
+  // Coeficiente viscoso del freno en el eje del motor: la máxima velocidad con
+  // el freno en x es la de la ec. (8), con el tope que ponga el límite de
+  // corriente o la tensión con la entrada saturada (motor.coeficiente_freno).
+  function coeficienteFreno(global, p, x) {
+    if (!x) return 0;
+    var q = p.parametros, esc = p.discreto.C[3];
+    var v = Math.abs(global.disturbio_coef * Math.pow(x, global.disturbio_exp));
+    var wm = q.n * v / esc, b = q.bm + q.bl / (q.n * q.n);
+    var cI = q.kt * q.imax / wm - b;
+    var cV = (q.ka * global.saturacion_entrada[1] * q.kt / wm - q.kt * q.ke) / q.r - b;
+    return Math.max(0, Math.min(cI, cV));
+  }
+
+  // Motor DC con freno, carga resonante y codificador incremental (src/labremoto/motor.py,
+  // PlantaMotor). opciones: {pulsos, retardo (true por defecto)}.
+  function crearMotor(global, p, opciones) {
+    opciones = opciones || {};
+    var d = p.discreto, q = p.parametros, ts = d.ts;
+    var nd = opciones.retardo === false ? 0 : d.retardo_muestras;
+    var pulsos = opciones.pulsos || p.pulsos_referencia;
+    var st;
+    function reiniciar() {
+      st = { x: [0, 0, 0, 0], cola: new Float64Array(nd), k: 0, u: 0, ang: 0, cf: 0 };
+    }
+    reiniciar();
+    function entrada(u) {
+      if (Math.abs(u) < global.zona_muerta) u = 0;
+      return Math.min(Math.max(u, global.saturacion_entrada[0]), global.saturacion_entrada[1]);
+    }
+    function leer() {
+      var y = 0;
+      for (var i = 0; i < 4; i++) y += d.C[i] * st.x[i];
+      return y;
+    }
+    return {
+      reiniciar: reiniciar,
+      fijarDisturbio: function (x) { st.cf = coeficienteFreno(global, p, x); },
+      fijarPulsos: function (n) { pulsos = n; },
+      aplicar: function (u) { st.u = entrada(u); },
+      leer: leer,
+      corriente: function () { return st.x[0]; },
+      angulo: function () { return st.ang; },
+      canales: function () {
+        var f = st.ang * pulsos / (2 * Math.PI);
+        f -= Math.floor(f);
+        var g = f - 0.25;
+        if (g < 0) g += 1;
+        return [f < 0.5 ? 1 : 0, g < 0.5 ? 1 : 0];
+      },
+      paso: function () {
+        var ud;
+        if (nd) { ud = st.cola[st.k]; st.cola[st.k] = st.u; st.k = (st.k + 1) % nd; }
+        else ud = st.u;
+        var x = st.x, wm = x[1];
+        var umax = (q.ke * wm + q.r * q.imax) / q.ka, umin = (q.ke * wm - q.r * q.imax) / q.ka;
+        ud = Math.min(Math.max(ud, umin), umax);
+        var tf = -st.cf * wm, nuevo = new Array(4);
+        for (var i = 0; i < 4; i++) {
+          var acc = d.Bu[i] * ud + d.Bf[i] * tf, fila = d.A[i];
+          for (var j = 0; j < 4; j++) acc += fila[j] * x[j];
+          nuevo[i] = acc;
+        }
+        st.ang += ts * x[3];
+        if (st.ang >= 2 * Math.PI) st.ang -= 2 * Math.PI;
+        else if (st.ang < 0) st.ang += 2 * Math.PI;
+        st.x = nuevo;
+      }
+    };
+  }
+
+  function crearPlanta(global, p, opciones) {
+    if (p.tipo === "motor") return crearMotor(global, p, opciones);
     var d = p.discreto;
     var n = d.B.length;
     var st = { x: new Array(n).fill(0), u: 0, p: 0, limV: Infinity };
@@ -79,9 +150,11 @@
     return { t: t, r: r, y: y, u: u };
   }
 
-  // Lazo abierto C(jw) G(jw) con el PID continuo equivalente.
-  function bode(global, nombre, g, w) {
+  // Lazo abierto C(jw) G(jw) con el PID continuo equivalente. El motor lleva
+  // además su retardo puro, salvo que retardo valga 0.
+  function bode(global, nombre, g, w, retardo) {
     var c = global.plantas[nombre].continuo;
+    var tau = retardo === undefined ? (c.retardo || 0) : retardo;
     function polyval(coef, re, im) {
       var a = 0, b = 0;
       for (var i = 0; i < coef.length; i++) {
@@ -104,6 +177,11 @@
       var ci = -g.ki / w[k] + g.kd * w[k] / q;
       var lr = cr * gr - ci * gi;
       var li = cr * gi + ci * gr;
+      if (tau) {
+        var er = Math.cos(w[k] * tau), ei = -Math.sin(w[k] * tau), r0 = lr;
+        lr = r0 * er - li * ei;
+        li = r0 * ei + li * er;
+      }
       mag.push(20 * Math.log10(Math.hypot(lr, li)));
       fase.push(Math.atan2(li, lr) * 180 / Math.PI);
     }
@@ -125,7 +203,8 @@
     };
   }
 
-  var api = { simular: simular, bode: bode, metricas: metricas, crearPlanta: crearPlanta };
+  var api = { simular: simular, bode: bode, metricas: metricas, crearPlanta: crearPlanta,
+    crearMotor: crearMotor, coeficienteFreno: coeficienteFreno };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.LabSim = api;
 })(this);

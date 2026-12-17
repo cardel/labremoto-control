@@ -31,7 +31,7 @@ def test_archivos_exportados(exportado):
     js = (exportado / "modelos.js").read_text(encoding="utf-8")
     assert js.startswith("window.MODELOS = ")
     assert json.loads(js.removeprefix("window.MODELOS = ").rstrip().removesuffix(";")) == modelos
-    assert set(modelos["plantas"]) == {"servo_velocidad", "servo_posicion", "filtro"}
+    assert set(modelos["plantas"]) == {"servo_velocidad", "servo_posicion", "motor", "filtro"}
     assert modelos["plantas"]["servo_velocidad"]["pid"]["kp"] == 0.03
 
 

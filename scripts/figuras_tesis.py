@@ -17,6 +17,7 @@ import numpy as np
 from labremoto import PIDDiscreto, crear_planta, lazo_abierto, lazo_cerrado
 from labremoto import datos_tesis as d
 from labremoto import modelos as m
+from labremoto import motor as mo
 
 
 def escalon(destino: Path) -> Path:
@@ -125,6 +126,50 @@ def estatica_y_disturbio(destino: Path) -> Path:
     return _guardar(fig, destino / "estatica_y_disturbio.png")
 
 
+def motor_ajuste(destino: Path) -> Path:
+    """Escalón de la ec. (7) frente al motor físico ajustado, con y sin retardo de entrada."""
+    con = mo.ajustar()
+    sin = mo.ajustar(con_retardo=False)
+    fig, ax = plt.subplots(figsize=(6.4, 3.6))
+    ax.plot(con.t, con.referencia, "k", lw=2.2, alpha=0.35, label="ec. (7)")
+    ax.plot(
+        con.t,
+        con.modelo,
+        label=f"motor con retardo de {con.parametros.retardo * 1e3:.0f} ms (RMS {con.rms:.3f} V)",
+    )
+    ax.plot(sin.t, sin.modelo, "--", label=f"motor sin retardo (RMS {sin.rms:.3f} V)")
+    ax.set(xlabel="tiempo (s)", ylabel="velocidad (V)", title="Motor DC ajustado al escalón de 1 V")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8)
+    return _guardar(fig, destino / "motor_ajuste.png")
+
+
+def motor_freno(destino: Path) -> Path:
+    """Velocidad final con la entrada saturada y corriente, freno de 1 a 10 (tabla 6, ec. 8)."""
+    xs = np.arange(1, 11)
+    v, i = [], []
+    for x in xs:
+        p = mo.PlantaMotor(ts=1e-3)
+        p.disturbio = float(x)
+        p.aplicar(5.0)
+        p.avanzar(40.0)
+        v.append(p.leer())
+        i.append(p.corriente)
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(9.6, 3.6))
+    xx = np.linspace(1, 10, 200)
+    a1.plot(xx, [m.velocidad_maxima_disturbio(x) for x in xx], label="ec. (8)")
+    a1.plot(*np.array(d.TABLA6_POSITIVA).T, "o", ms=3, label="tabla 6, Vin > 0")
+    a1.plot(xs, v, "x", label="motor, entrada saturada, 40 s")
+    a1.set(xlabel="freno", ylabel="velocidad (V)", title="Velocidad máxima con el freno")
+    a2.plot(xs, i, "x-", label="motor")
+    a2.axhline(mo.CORRIENTE_MAXIMA_A, color="gray", ls=":", label="2 A, tabla 15")
+    a2.set(xlabel="freno", ylabel="corriente (A)", title="Corriente de armadura")
+    for a in (a1, a2):
+        a.grid(alpha=0.3)
+        a.legend(fontsize=8)
+    return _guardar(fig, destino / "motor_freno.png")
+
+
 def _guardar(fig, ruta: Path) -> Path:
     fig.tight_layout()
     fig.savefig(ruta, dpi=120)
@@ -135,7 +180,16 @@ def _guardar(fig, ruta: Path) -> Path:
 def main(argv: list[str]) -> None:
     destino = Path(argv[1]) if len(argv) > 1 else Path("figuras")
     destino.mkdir(parents=True, exist_ok=True)
-    for funcion in (escalon, bode_servo, bode_filtro, pid_velocidad, estatica_y_disturbio):
+    funciones = (
+        escalon,
+        bode_servo,
+        bode_filtro,
+        pid_velocidad,
+        estatica_y_disturbio,
+        motor_ajuste,
+        motor_freno,
+    )
+    for funcion in funciones:
         print(funcion(destino))
 
 
