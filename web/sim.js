@@ -125,7 +125,7 @@
     };
   }
 
-  var api = { simular: simular, bode: bode, metricas: metricas };
+  var api = { simular: simular, bode: bode, metricas: metricas, crearPlanta: crearPlanta };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.LabSim = api;
 })(this);

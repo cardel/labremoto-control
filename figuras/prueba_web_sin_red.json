@@ -1,0 +1,16 @@
+{
+  "url": "file:///home/cardel/repositorios/labremoto-control/web/index.html",
+  "sin_red": true,
+  "pestanas": {
+    "filtro": {
+      "bode": "0.997",
+      "sim": "1.001",
+      "aviso": "CircuitJS no cargó: falstad.com no respondió. El Bode y la respuesta a un seno se calculan en el navegador.",
+      "iframe": "",
+      "visible": "none",
+      "ok": true
+    }
+  },
+  "problemas": [],
+  "resultado": "PASA"
+}

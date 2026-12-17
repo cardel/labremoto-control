@@ -6,9 +6,19 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parents[1]
 VETADAS = ("\u2014", "\u00ab", "\u00bb", "prosa", "canónic", "obligatori")
+RUTAS = [
+    "README.md",
+    "firmware/README.md",
+    "web/index.html",
+    "web/js/servo.js",
+    "web/js/filtro.js",
+    "web/js/micro.js",
+    "web/js/avr_lazo.js",
+    "web/js/graficas.js",
+]
 
 
-@pytest.mark.parametrize("ruta", ["README.md", "web/index.html"])
+@pytest.mark.parametrize("ruta", RUTAS)
 def test_sin_marcas_vetadas(ruta):
     texto = (RAIZ / ruta).read_text(encoding="utf-8").lower()
     for marca in VETADAS:

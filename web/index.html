@@ -3,17 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Laboratorio virtual de control</title>
+<title>Laboratorio remoto y virtual de control</title>
 <style>
-  :root { --fondo: #f6f7f9; --panel: #ffffff; --texto: #1d2330; --suave: #5b6475; --borde: #d8dce3;
-          --y: #1f6fd1; --r: #6b7280; --u: #c2410c; --fase: #7c3aed; }
+  :root { --fondo: #f6f7f9; --panel: #ffffff; --texto: #1d2330; --suave: #5b6475; --borde: #d8dce3; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--fondo);
          color: var(--texto); }
-  header { padding: 14px 22px; background: #13294b; color: #fff; }
+  header { padding: 14px 22px 0; background: #13294b; color: #fff; }
   header h1 { margin: 0; font-size: 1.25rem; }
-  header p { margin: 4px 0 0; font-size: 0.85rem; color: #c9d4e6; }
-  main { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px 22px; }
+  header p { margin: 4px 0 10px; font-size: 0.85rem; color: #c9d4e6; max-width: 70rem; }
+  nav { display: flex; gap: 4px; }
+  nav button { width: auto; margin: 0; padding: 8px 16px; border: 0; border-radius: 6px 6px 0 0;
+               background: #233c66; color: #dbe4f3; font-size: 0.92rem; cursor: pointer; }
+  nav button[aria-selected=true] { background: var(--fondo); color: var(--texto); font-weight: 600; }
+  .pestana { display: none; }
+  .pestana.activa { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px 22px; }
   section, aside { background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; padding: 14px; }
   aside label { display: block; font-size: 0.85rem; margin-top: 12px; }
   aside .fila { display: flex; justify-content: space-between; }
@@ -21,294 +25,248 @@
   input[type=range] { width: 100%; }
   select, button { width: 100%; padding: 6px; margin-top: 6px; font-size: 0.9rem; }
   button { cursor: pointer; border: 1px solid var(--borde); border-radius: 6px; background: #eef2f8; }
-  button.activo { background: #c2410c; color: #fff; border-color: #c2410c; }
   canvas { width: 100%; display: block; }
   h2 { font-size: 1rem; margin: 0 0 8px; }
   .metricas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; font-size: 0.85rem; }
   .metricas div { background: var(--fondo); border-radius: 6px; padding: 6px 8px; }
   .metricas b { display: block; font-size: 1rem; font-variant-numeric: tabular-nums; }
-  .nota { font-size: 0.78rem; color: var(--suave); margin-top: 10px; line-height: 1.35; }
-  .graficas { display: grid; gap: 16px; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .nota { font-size: 0.78rem; color: var(--suave); margin-top: 10px; line-height: 1.4; }
+  .columna { display: grid; gap: 16px; align-content: start; }
+  .casilla { display: flex; gap: 8px; align-items: center; }
+  .casilla input { width: auto; }
+  iframe { width: 100%; height: 560px; border: 1px solid var(--borde); border-radius: 6px; background: #000; }
+  pre#m-serie { background: #0f172a; color: #d1fae5; font-size: 0.78rem; height: 15.5em; overflow: hidden;
+                padding: 8px; border-radius: 6px; margin: 8px 0; white-space: pre-wrap; }
+  .orden { display: flex; gap: 6px; }
+  .orden input { flex: 1; padding: 6px; font-family: monospace; }
+  .orden button { width: auto; margin: 0; }
+  .atajos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .atajos button { width: auto; margin: 0; font-family: monospace; font-size: 0.8rem; }
+  .placa { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  .leds { display: flex; gap: 18px; align-items: flex-end; font-size: 0.78rem; color: var(--suave); text-align: center; }
+  #m-reg { grid-template-columns: repeat(6, 1fr); font-family: monospace; }
+  @media (max-width: 900px) { .pestana.activa { grid-template-columns: 1fr; } .metricas, #m-reg { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Laboratorio virtual de control</h1>
-  <p>Servosistema con motor DC y filtro Butterworth de cuarto orden, con los modelos identificados en la
-    tesis de pregrado de 2010 (Universidad del Valle).</p>
+  <h1>Laboratorio remoto y virtual de control</h1>
+  <p>Servosistema con motor DC y filtro Butterworth de cuarto orden, con los modelos identificados en el
+    trabajo de grado de Ingeniería Electrónica de 2010 en la Universidad del Valle. Las tres pestañas corren
+    en el navegador: el lazo del firmware compilado a WebAssembly, el filtro con su modelo y en CircuitJS,
+    y un Arduino Uno simulado con AVR8js.</p>
+  <nav role="tablist">
+    <button role="tab" id="t-servo" aria-controls="servo" aria-selected="true">Servo</button>
+    <button role="tab" id="t-filtro" aria-controls="filtro" aria-selected="false">Filtro</button>
+    <button role="tab" id="t-micro" aria-controls="micro" aria-selected="false">Microcontrolador</button>
+  </nav>
 </header>
-<main>
+
+<!-- Servo -->
+<main class="pestana activa" id="servo" role="tabpanel" aria-labelledby="t-servo">
   <aside>
-    <label for="planta">Planta</label>
-    <select id="planta"></select>
-
-    <label for="kp"><span class="fila"><span>Kp</span><output id="kp-v"></output></span></label>
-    <input id="kp" type="range">
-    <label for="ki"><span class="fila"><span>Ki</span><output id="ki-v"></output></span></label>
-    <input id="ki" type="range">
-    <label for="kd"><span class="fila"><span>Kd</span><output id="kd-v"></output></span></label>
-    <input id="kd" type="range">
-    <label for="ref"><span class="fila"><span>Referencia</span><output id="ref-v"></output></span></label>
-    <input id="ref" type="range">
-
-    <div id="bloque-freno">
-      <label for="freno"><span class="fila"><span>Freno (1 a 10)</span><output id="freno-v"></output></span></label>
-      <input id="freno" type="range" min="1" max="10" step="1">
-      <button id="disturbio" type="button">Aplicar disturbio</button>
-    </div>
-    <button id="restaurar" type="button">Volver a los valores iniciales</button>
-
-    <p class="nota" id="nota"></p>
+    <label for="s-modo">Lazo</label>
+    <select id="s-modo">
+      <option value="velocidad">Velocidad</option>
+      <option value="posicion">Posición</option>
+    </select>
+    <label for="s-medida">Medición de la velocidad</label>
+    <select id="s-medida">
+      <option value="tesis100">Contador de flancos de la tesis, ventana de 100 Hz</option>
+      <option value="tesis1">Contador de flancos de la tesis, ventana de 1 Hz</option>
+      <option value="cuad">Cuadratura x4, ventana de 100 Hz</option>
+      <option value="ideal">Ideal: salida del modelo</option>
+    </select>
+    <label for="s-kp"><span class="fila"><span>Kp</span><output id="s-kp-v"></output></span></label>
+    <input id="s-kp" type="range">
+    <label for="s-ki"><span class="fila"><span>Ki</span><output id="s-ki-v"></output></span></label>
+    <input id="s-ki" type="range">
+    <label for="s-kd"><span class="fila"><span>Kd</span><output id="s-kd-v"></output></span></label>
+    <input id="s-kd" type="range">
+    <label for="s-ref"><span class="fila"><span>Referencia</span><output id="s-ref-v"></output></span></label>
+    <input id="s-ref" type="range">
+    <label class="casilla"><input id="s-freno" type="checkbox"> Disturbio con el freno</label>
+    <label for="s-freno-x"><span class="fila"><span>Freno (1 a 10)</span><output id="s-freno-x-v"></output></span></label>
+    <input id="s-freno-x" type="range" min="1" max="10" step="1">
+    <label for="s-freno-t"><span class="fila"><span>Entra en</span><output id="s-freno-t-v"></output></span></label>
+    <input id="s-freno-t" type="range" min="0" max="10" step="0.5">
+    <button id="s-restaurar" type="button">Volver a los valores iniciales</button>
+    <p class="nota" id="s-estado">Cargando el WebAssembly...</p>
+    <p class="nota">Esta pestaña corre el código C++ de <code>firmware/lib/labcore</code> compilado con
+      Emscripten: codificador virtual, contador de flancos de la tesis (anexo B), cuadratura, PID paralelo y la
+      planta de la ec. (7), p. 37, con zona muerta de 0.1 V y saturación en 1.8 V y -1.9 V (tabla 4). Periodo
+      de 30 us (p. 54). Con la ventana de 100 Hz la lectura avanza a saltos de 0.2 V (p. 63); con la de 1 Hz el
+      paso baja a 2 mV y la medida llega un segundo tarde. Kp = 0.03 y Ki = 0.25 son los del experimento de la
+      p. 82. El freno limita la velocidad según la ec. (8), p. 40.</p>
   </aside>
-
-  <div class="graficas">
+  <div class="columna">
     <section>
       <h2>Respuesta en el tiempo</h2>
-      <canvas id="tiempo" height="300"></canvas>
-      <canvas id="accion" height="130"></canvas>
+      <canvas id="s-tiempo" height="300"></canvas>
+      <canvas id="s-accion" height="130"></canvas>
+      <p class="nota" id="s-m-base"></p>
       <div class="metricas">
-        <div>Sobrepaso<b id="m-sobrepaso"></b></div>
-        <div>Tiempo de pico<b id="m-pico"></b></div>
-        <div>Establecimiento (2 %)<b id="m-est"></b></div>
-        <div>Error final<b id="m-error"></b></div>
+        <div>Sobrepaso<b id="s-m-sobrepaso"></b></div>
+        <div>Tiempo de pico<b id="s-m-pico"></b></div>
+        <div>Establecimiento (2 %)<b id="s-m-est"></b></div>
+        <div>Error final<b id="s-m-error"></b></div>
+        <div>Pasos de 30 us<b id="s-m-pasos"></b></div>
+        <div>Tiempo de cálculo<b id="s-m-ms"></b></div>
+        <div>Errores de cuadratura<b id="s-m-cuad"></b></div>
+        <div>Margen de fase<b id="s-m-mf"></b></div>
       </div>
     </section>
     <section>
-      <h2>Bode del lazo abierto C(s) G(s)</h2>
-      <canvas id="bode-mag" height="200"></canvas>
-      <canvas id="bode-fase" height="170"></canvas>
+      <h2>Bode del lazo abierto C(s) G(s), modelo continuo</h2>
+      <canvas id="s-bode-mag" height="190"></canvas>
+      <canvas id="s-bode-fase" height="160"></canvas>
+    </section>
+  </div>
+</main>
+
+<!-- Filtro -->
+<main class="pestana" id="filtro" role="tabpanel" aria-labelledby="t-filtro">
+  <aside>
+    <label for="f-frec"><span class="fila"><span>Frecuencia del seno</span><output id="f-frec-v"></output></span></label>
+    <input id="f-frec" type="range" min="1.3" max="3.9" step="0.01" value="3">
+    <label for="f-amp"><span class="fila"><span>Amplitud</span><output id="f-amp-v"></output></span></label>
+    <input id="f-amp" type="range" min="0.1" max="10" step="0.1" value="1">
+    <button id="f-cargar" type="button">Cargar el circuito con estos valores</button>
+    <p class="nota">Dos etapas Sallen-Key de ganancia unitaria con los componentes de la figura 32, p. 41:
+      R11 = 5.49 k, R12 = 7.5 k, C11 = 33 nF, C12 = 4.7 nF; R21 = 13.7 k, R22 = 17.8 k, C21 = 5.6 nF,
+      C22 = 4.7 nF. Cada etapa da 1.99 kHz, con Q de 1.31 y 0.54: un Butterworth de cuarto orden en 2 kHz.
+      La respuesta en el tiempo usa el modelo discretizado a 30 us, el periodo de la tesis; por eso la
+      frecuencia llega hasta 8 kHz, lejos de los 16.7 kHz de Nyquist.</p>
+  </aside>
+  <div class="columna">
+    <section>
+      <h2>Bode del filtro</h2>
+      <canvas id="f-bode-mag" height="190"></canvas>
+      <canvas id="f-bode-fase" height="150"></canvas>
+    </section>
+    <section>
+      <h2>Respuesta a un seno, últimos cuatro periodos</h2>
+      <canvas id="f-tiempo" height="230"></canvas>
       <div class="metricas">
-        <div>Cruce de ganancia<b id="m-wc"></b></div>
-        <div>Margen de fase<b id="m-mf"></b></div>
-        <div>Periodo de muestreo<b id="m-ts"></b></div>
-        <div>Muestras simuladas<b id="m-n"></b></div>
+        <div>|H| del Bode<b id="f-m-bode"></b></div>
+        <div>|H| en la simulación<b id="f-m-sim"></b></div>
+        <div>Fase del Bode<b id="f-m-fase"></b></div>
+        <div>Pico de salida<b id="f-m-pico"></b></div>
       </div>
+    </section>
+    <section>
+      <h2>El circuito en CircuitJS</h2>
+      <p class="nota" id="f-cj-aviso"></p>
+      <iframe id="f-circuitjs" title="Filtro de la figura 32 en CircuitJS"></iframe>
+      <p class="nota">CircuitJS es el simulador de circuitos de Paul Falstad y Iain Sharp, servido desde
+        falstad.com. Se puede cambiar cualquier componente con doble clic. <a id="f-cj-enlace" target="_blank"
+        rel="noopener">Abrir en una pestaña aparte</a>.</p>
+    </section>
+  </div>
+</main>
+
+<!-- Microcontrolador -->
+<main class="pestana" id="micro" role="tabpanel" aria-labelledby="t-micro">
+  <aside>
+    <div class="placa">
+      <wokwi-arduino-uno id="m-placa" style="width: 100%"></wokwi-arduino-uno>
+    </div>
+    <div class="leds">
+      <div><wokwi-led id="m-led-a" color="green"></wokwi-led><br>pin 2, A</div>
+      <div><wokwi-led id="m-led-b" color="green"></wokwi-led><br>pin 3, B</div>
+      <div><wokwi-led id="m-led-pwm" color="orange"></wokwi-led><br>pin 9, PWM</div>
+    </div>
+    <label>PWM en el pin 9<span class="fila"><output id="m-pwm"></output></span></label>
+    <label>Tiempo simulado<span class="fila"><output id="m-tsim"></output><output id="m-factor"></output></span></label>
+    <label for="m-freno"><span class="fila"><span>Freno sobre el servo</span><output id="m-freno-v"></output></span></label>
+    <input id="m-freno" type="range" min="0" max="10" step="1" value="0">
+    <button id="m-pausa" type="button">Pausar</button>
+    <button id="m-reiniciar" type="button">Reiniciar el Uno</button>
+    <p class="nota" id="m-estado">Cargando AVR8js...</p>
+    <p class="nota">AVR8js (Uri Shaked, Wokwi, licencia MIT) emula el ATmega328P instrucción por instrucción,
+      con sus temporizadores, interrupciones externas y la USART. Corre el .hex de
+      <code>firmware/src/main_uno.cpp</code>, que usa la misma <code>lib/labcore</code> que el ESP32 con
+      Ts = 1 ms y medida en cuadratura por INT0 e INT1. El servo está en JavaScript: lee el ciclo útil del
+      pin 9 a través de un filtro RC de 5 ms, lo convierte en u = 20 d - 10 V, avanza el modelo de la ec. (7)
+      cada 30 us y mueve los pines 2 y 3 con 500 Hz por voltio.</p>
+  </aside>
+  <div class="columna">
+    <section>
+      <h2>Lazo cerrado por los pines</h2>
+      <canvas id="m-tiempo" height="260"></canvas>
+      <canvas id="m-accion" height="130"></canvas>
+    </section>
+    <section>
+      <h2>Monitor serie, 115200 baudios</h2>
+      <pre id="m-serie"></pre>
+      <div class="orden">
+        <input id="m-orden" type="text" placeholder="Orden del protocolo, por ejemplo REF 2" aria-label="Orden serie">
+        <button id="m-enviar" type="button">Enviar</button>
+      </div>
+      <div class="atajos">
+        <button type="button" data-orden="REF 2">REF 2</button>
+        <button type="button" data-orden="REF 1">REF 1</button>
+        <button type="button" data-orden="PID 0.03 0.25 0">PID 0.03 0.25 0</button>
+        <button type="button" data-orden="PID 0.1 1 0">PID 0.1 1 0</button>
+        <button type="button" data-orden="TIEMPOS?">TIEMPOS?</button>
+        <button type="button" data-orden="ESTADO?">ESTADO?</button>
+        <button type="button" data-orden="PARO">PARO</button>
+        <button type="button" data-orden="INICIO">INICIO</button>
+      </div>
+    </section>
+    <section>
+      <h2>Registros del ATmega328P</h2>
+      <div class="metricas" id="m-reg"></div>
     </section>
   </div>
 </main>
 
 <script src="modelos.js"></script>
 <script src="sim.js"></script>
+<script src="js/graficas.js"></script>
+<script src="wasm/labservo.js"></script>
+<script src="vendor/avr8js.min.js"></script>
+<script src="vendor/wokwi-elements.min.js"></script>
+<script src="firmware/uno_hex.js"></script>
+<script src="js/avr_lazo.js"></script>
+<script src="js/servo.js"></script>
+<script src="js/filtro.js"></script>
+<script src="js/micro.js"></script>
 <script>
 "use strict";
-var M = window.MODELOS;
+(function () {
+  var PESTANAS = { servo: window.PestanaServo, filtro: window.PestanaFiltro, micro: window.PestanaMicro };
+  var actual = null;
 
-// Rangos de los deslizadores por planta: [mínimo, máximo, paso].
-var RANGOS = {
-  servo_velocidad: { kp: [0, 0.3, 0.005], ki: [0, 2, 0.01], kd: [0, 0.02, 0.0005], ref: [0.2, 8, 0.1],
-    bode: [-2, 2], nota: "Modelo de la ec. (7), p. 37, identificado con un escalón de 1 V. Entrada con zona " +
-    "muerta de 0.1 V (p. 35) y saturación en 1.8 V y -1.9 V (tabla 4). Kp = 0.03 y Ki = 0.25 son los del " +
-    "primer experimento de la p. 82. El freno limita la velocidad según la ec. (8), p. 40." },
-  servo_posicion: { kp: [0, 0.6, 0.01], ki: [0, 0.2, 0.005], kd: [0, 0.1, 0.005], ref: [0.5, 20, 0.5],
-    bode: [-2, 2], nota: "La posición es la integral por software de la velocidad (p. 68). Las ganancias " +
-    "iniciales no salen de la tesis: se escogieron con margen de ganancia mayor que 2. Con control " +
-    "proporcional la zona muerta deja un error de hasta 0.1/Kp." },
-  filtro: { kp: [0, 2, 0.01], ki: [0, 20000, 100], kd: [0, 0.0001, 0.000002], ref: [0.1, 5, 0.1],
-    bode: [1, 5], nota: "Butterworth de cuarto orden en 2 kHz armado con los componentes de la figura 32, " +
-    "p. 41. La salida se recorta a 10 V, el rango de la tarjeta (p. 72). Las ganancias iniciales no salen " +
-    "de la tesis." }
-};
-
-var estado = { planta: "servo_velocidad", freno: false };
-var $ = function (id) { return document.getElementById(id); };
-
-function decimales(paso) { var s = String(paso); return s.indexOf(".") < 0 ? 0 : s.length - s.indexOf(".") - 1; }
-function fmt(v, d) { var s = Number(v).toFixed(d); return /^-0\.?0*$/.test(s) ? s.slice(1) : s; }
-
-function configurar(nombre) {
-  var p = M.plantas[nombre], rg = RANGOS[nombre];
-  var inicial = { kp: p.pid.kp, ki: p.pid.ki, kd: p.pid.kd, ref: p.referencia };
-  ["kp", "ki", "kd", "ref"].forEach(function (k) {
-    var e = $(k);
-    e.min = rg[k][0]; e.max = rg[k][1]; e.step = rg[k][2]; e.value = inicial[k];
-  });
-  $("freno").value = p.disturbio ? p.disturbio[1] : 1;
-  $("bloque-freno").style.display = p.admite_disturbio ? "" : "none";
-  estado.freno = false;
-  $("disturbio").classList.remove("activo");
-  $("disturbio").textContent = "Aplicar disturbio";
-  $("nota").textContent = rg.nota;
-}
-
-function leerValores() {
-  var r = {};
-  ["kp", "ki", "kd", "ref"].forEach(function (k) {
-    r[k] = Number($(k).value);
-    $(k + "-v").textContent = fmt(r[k], decimales(RANGOS[estado.planta][k][2]));
-  });
-  r.freno = Number($("freno").value);
-  $("freno-v").textContent = r.freno;
-  return r;
-}
-
-function ejes(ctx, w, h, m, xmin, xmax, ymin, ymax, opciones) {
-  ctx.clearRect(0, 0, w, h);
-  ctx.font = "11px system-ui, sans-serif";
-  ctx.strokeStyle = "#e3e6eb"; ctx.fillStyle = "#5b6475"; ctx.lineWidth = 1;
-  var X = function (x) { return m.l + (x - xmin) / (xmax - xmin) * (w - m.l - m.r); };
-  var Y = function (y) { return h - m.b - (y - ymin) / (ymax - ymin) * (h - m.t - m.b); };
-  var marcas = opciones.log ? [] : marcasLineales(xmin, xmax, 8);
-  if (opciones.log) for (var e = Math.ceil(xmin); e <= xmax; e++) marcas.push(e);
-  marcas.forEach(function (x) {
-    ctx.beginPath(); ctx.moveTo(X(x), m.t); ctx.lineTo(X(x), h - m.b); ctx.stroke();
-    var txt = opciones.log ? etiquetaLog(x) : String(+x.toPrecision(3));
-    ctx.fillText(txt, X(x) - ctx.measureText(txt).width / 2, h - m.b + 13);
-  });
-  marcasLineales(ymin, ymax, Math.max(2, Math.floor((h - m.t - m.b) / 32))).forEach(function (y) {
-    ctx.beginPath(); ctx.moveTo(m.l, Y(y)); ctx.lineTo(w - m.r, Y(y)); ctx.stroke();
-    var txt = String(+y.toPrecision(3));
-    ctx.fillText(txt, m.l - 6 - ctx.measureText(txt).width, Y(y) + 4);
-  });
-  ctx.strokeStyle = "#9aa3b2"; ctx.strokeRect(m.l, m.t, w - m.l - m.r, h - m.t - m.b);
-  if (opciones.etiquetaX) ctx.fillText(opciones.etiquetaX, w - m.r - ctx.measureText(opciones.etiquetaX).width, h - 3);
-  if (opciones.etiquetaY) ctx.fillText(opciones.etiquetaY, m.l + 4, m.t - 5);
-  return { X: X, Y: Y };
-}
-
-function etiquetaLog(e) {
-  var v = Math.pow(10, e);
-  return v >= 1000 ? (v / 1000) + " k" : String(v);
-}
-
-function marcasLineales(a, b, n) {
-  var paso = Math.pow(10, Math.floor(Math.log10((b - a) / n)));
-  var err = (b - a) / n / paso;
-  paso *= err >= 5 ? 5 : err >= 2 ? 2 : 1;
-  var r = [];
-  for (var x = Math.ceil(a / paso) * paso; x <= b + paso * 1e-9; x += paso) r.push(+x.toFixed(12));
-  return r;
-}
-
-function lienzo(id) {
-  var c = $(id), dpr = window.devicePixelRatio || 1;
-  var w = c.clientWidth, h = Number(c.getAttribute("height"));
-  c.width = w * dpr; c.height = h * dpr; c.style.height = h + "px";
-  var ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { ctx: ctx, w: w, h: h };
-}
-
-function trazar(ctx, xs, ys, T, color, paso) {
-  ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath();
-  for (var k = 0; k < xs.length; k += paso) {
-    if (k === 0) ctx.moveTo(T.X(xs[k]), T.Y(ys[k])); else ctx.lineTo(T.X(xs[k]), T.Y(ys[k]));
+  function activar(nombre) {
+    if (!PESTANAS[nombre]) nombre = "servo";
+    Object.keys(PESTANAS).forEach(function (k) {
+      document.getElementById(k).classList.toggle("activa", k === nombre);
+      document.getElementById("t-" + k).setAttribute("aria-selected", k === nombre ? "true" : "false");
+      if (k !== nombre && PESTANAS[k].ocultar) PESTANAS[k].ocultar();
+    });
+    actual = nombre;
+    PESTANAS[nombre].mostrar();
   }
-  ctx.stroke();
-}
 
-function rango(arr, extra) {
-  var lo = Infinity, hi = -Infinity;
-  for (var k = 0; k < arr.length; k++) { if (arr[k] < lo) lo = arr[k]; if (arr[k] > hi) hi = arr[k]; }
-  (extra || []).forEach(function (v) { lo = Math.min(lo, v); hi = Math.max(hi, v); });
-  var pad = (hi - lo) * 0.08 || 0.5;
-  return [lo - pad, hi + pad];
-}
+  // Enlaces: #servo, #filtro, #micro. Los de la versión anterior
+  // (#servo_velocidad+freno, #servo_posicion, #filtro) siguen sirviendo.
+  var pedido = decodeURIComponent(location.hash.slice(1)).split("+");
+  var opciones = { modo: pedido[0] === "servo_posicion" ? "posicion" : "velocidad",
+    freno: pedido.indexOf("freno") >= 0 };
+  var inicial = pedido[0].indexOf("servo") === 0 ? "servo" : pedido[0];
 
-function leyenda(ctx, x, y, items) {
-  items.forEach(function (it, i) {
-    ctx.fillStyle = it[1]; ctx.fillRect(x, y + i * 15 - 8, 14, 3);
-    ctx.fillStyle = "#1d2330"; ctx.fillText(it[0], x + 20, y + i * 15 - 3);
+  Object.keys(PESTANAS).forEach(function (k) {
+    document.getElementById("t-" + k).addEventListener("click", function () {
+      history.replaceState(null, "", "#" + k);
+      activar(k);
+    });
   });
-}
-
-function dibujar() {
-  var v = leerValores(), nombre = estado.planta, p = M.plantas[nombre];
-  var g = { kp: v.kp, ki: v.ki, kd: v.kd, tf: p.pid.tf };
-  var dist = estado.freno && p.disturbio ? [p.disturbio[0], v.freno] : null;
-  var c = LabSim.simular(M, nombre, { pid: g, referencia: v.ref, duracion: p.duracion,
-    t_escalon: p.t_escalon, disturbio: dist });
-  var escala = nombre === "filtro" ? 1000 : 1, unidadT = nombre === "filtro" ? "ms" : "s";
-  var t = Array.prototype.map.call(c.t, function (x) { return x * escala; });
-  var paso = Math.max(1, Math.floor(c.t.length / 1500));
-
-  var L = lienzo("tiempo"), m = { l: 48, r: 22, t: 18, b: 34 };
-  var T = ejes(L.ctx, L.w, L.h, m, 0, t[t.length - 1], rango(c.y, [0, v.ref])[0], rango(c.y, [0, v.ref])[1],
-    { etiquetaX: "tiempo (" + unidadT + ")", etiquetaY: "salida, " + p.unidad_salida });
-  trazar(L.ctx, t, c.r, T, "#6b7280", paso);
-  trazar(L.ctx, t, c.y, T, "#1f6fd1", paso);
-  if (dist) {
-    L.ctx.strokeStyle = "#c2410c"; L.ctx.setLineDash([4, 4]); L.ctx.beginPath();
-    L.ctx.moveTo(T.X(dist[0] * escala), m.t); L.ctx.lineTo(T.X(dist[0] * escala), L.h - m.b); L.ctx.stroke();
-    L.ctx.setLineDash([]);
-  }
-  leyenda(L.ctx, L.w - 150, L.h - m.b - 40, [["referencia", "#6b7280"], ["salida", "#1f6fd1"]].concat(
-    dist ? [["entra el freno", "#c2410c"]] : []));
-
-  var A = lienzo("accion");
-  var TA = ejes(A.ctx, A.w, A.h, m, 0, t[t.length - 1], rango(c.u)[0], rango(c.u)[1],
-    { etiquetaX: "tiempo (" + unidadT + ")", etiquetaY: "acción de control u (V)" });
-  trazar(A.ctx, t, c.u, TA, "#c2410c", paso);
-
-  var met = LabSim.metricas(c.t, c.y, v.ref, p.t_escalon);
-  $("m-sobrepaso").textContent = fmt(met.sobrepaso, 1) + " %";
-  $("m-pico").textContent = fmt(met.tiempo_pico * escala, 2) + " " + unidadT;
-  $("m-est").textContent = isFinite(met.establecimiento) ? fmt(met.establecimiento * escala, 2) + " " + unidadT
-    : "no se establece";
-  $("m-error").textContent = fmt(met.error_final, 3);
-  $("m-ts").textContent = (M.ts * 1e6).toFixed(0) + " us";
-  $("m-n").textContent = c.t.length.toLocaleString("es-CO");
-
-  dibujarBode(nombre, g);
-}
-
-function dibujarBode(nombre, g) {
-  var rg = RANGOS[nombre].bode, n = 400, f = [], w = [];
-  for (var k = 0; k <= n; k++) { var e = rg[0] + (rg[1] - rg[0]) * k / n; f.push(e); w.push(2 * Math.PI * Math.pow(10, e)); }
-  var b = LabSim.bode(M, nombre, g, w);
-  var fase = b.fase.slice();
-  for (var j = 1; j < fase.length; j++) {
-    while (fase[j] - fase[j - 1] > 180) fase[j] -= 360;
-    while (fase[j] - fase[j - 1] < -180) fase[j] += 360;
-  }
-  var m = { l: 48, r: 22, t: 18, b: 34 };
-  var B = lienzo("bode-mag");
-  var mag = b.mag_db.map(function (x) { return isFinite(x) ? x : -200; });
-  var lim = rango(mag, [0]);
-  var T = ejes(B.ctx, B.w, B.h, m, rg[0], rg[1], Math.max(lim[0], -120), lim[1],
-    { log: true, etiquetaX: "frecuencia (Hz)", etiquetaY: "magnitud (dB)" });
-  B.ctx.strokeStyle = "#9aa3b2"; B.ctx.beginPath(); B.ctx.moveTo(m.l, T.Y(0)); B.ctx.lineTo(B.w - m.r, T.Y(0)); B.ctx.stroke();
-  trazar(B.ctx, f, mag.map(function (x) { return Math.max(x, -120); }), T, "#1f6fd1", 1);
-  var F = lienzo("bode-fase");
-  var TF = ejes(F.ctx, F.w, F.h, m, rg[0], rg[1], rango(fase)[0], rango(fase)[1],
-    { log: true, etiquetaX: "frecuencia (Hz)", etiquetaY: "fase (grados)" });
-  trazar(F.ctx, f, fase, TF, "#7c3aed", 1);
-
-  var cruce = -1;
-  for (var i = 1; i < mag.length; i++) if (mag[i - 1] >= 0 && mag[i] < 0) cruce = i;
-  if (cruce < 0) { $("m-wc").textContent = "sin cruce"; $("m-mf").textContent = "sin cruce"; return; }
-  var fc = Math.pow(10, f[cruce]);
-  var mf = ((fase[cruce] + 180) % 360 + 540) % 360 - 180;
-  $("m-wc").textContent = (fc >= 1000 ? fmt(fc / 1000, 2) + " kHz" : fmt(fc, 2) + " Hz");
-  $("m-mf").textContent = fmt(mf, 1) + " grados";
-}
-
-var pendiente = false;
-function programar() {
-  if (pendiente) return;
-  pendiente = true;
-  requestAnimationFrame(function () { pendiente = false; dibujar(); });
-}
-
-Object.keys(M.plantas).forEach(function (k) {
-  var o = document.createElement("option"); o.value = k; o.textContent = M.plantas[k].titulo; $("planta").appendChild(o);
-});
-$("planta").addEventListener("change", function () { estado.planta = this.value; configurar(estado.planta); programar(); });
-["kp", "ki", "kd", "ref", "freno"].forEach(function (k) { $(k).addEventListener("input", programar); });
-$("disturbio").addEventListener("click", function () {
-  estado.freno = !estado.freno;
-  this.classList.toggle("activo", estado.freno);
-  this.textContent = estado.freno ? "Quitar disturbio" : "Aplicar disturbio";
-  programar();
-});
-$("restaurar").addEventListener("click", function () { configurar(estado.planta); programar(); });
-window.addEventListener("resize", programar);
-// Un enlace como index.html#servo_posicion+freno abre esa planta con el freno puesto.
-var pedido = decodeURIComponent(location.hash.slice(1)).split("+");
-if (M.plantas[pedido[0]]) estado.planta = pedido[0];
-$("planta").value = estado.planta;
-configurar(estado.planta);
-if (pedido.indexOf("freno") >= 0 && M.plantas[estado.planta].admite_disturbio) $("disturbio").click();
-dibujar();
+  window.addEventListener("resize", function () { if (actual) PESTANAS[actual].mostrar(); });
+  Promise.all([PestanaServo.iniciar(opciones), PestanaFiltro.iniciar(), PestanaMicro.iniciar()])
+    .then(function () { activar(inicial); document.body.setAttribute("data-listo", "1"); })
+    .catch(function (e) { console.error(e); document.body.setAttribute("data-listo", "error"); });
+})();
 </script>
 </body>
 </html>

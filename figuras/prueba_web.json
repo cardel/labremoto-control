@@ -1,0 +1,33 @@
+{
+  "url": "file:///home/cardel/repositorios/labremoto-control/web/index.html",
+  "sin_red": false,
+  "pestanas": {
+    "servo": {
+      "sobrepaso": "15.3 %",
+      "error": "-0.001",
+      "mf": "74.6 grados en 0.20 Hz",
+      "calculo": "8 ms",
+      "ok": true
+    },
+    "filtro": {
+      "bode": "0.997",
+      "sim": "1.001",
+      "aviso": "Circuito de la figura 32 con un seno de 1.00 kHz y 1.0 V de amplitud. Abajo, los osciloscopios de entrada y salida.",
+      "iframe": "https://www.falstad.com/circuit/circuitjs.html?hideSidebar=t",
+      "ok": true
+    },
+    "micro": {
+      "serie": [
+        "M 8040.00 1.00000 1.00000 0.22275",
+        "M 8060.00 1.00000 1.00000 0.22275",
+        "M 8080.00 1.00000 1.00000 0.22275"
+      ],
+      "tsim": "8.10 s",
+      "factor": "1.00 veces el tiempo real",
+      "pwm": "51.1 % (u = 0.22 V)",
+      "ok": true
+    }
+  },
+  "problemas": [],
+  "resultado": "PASA"
+}

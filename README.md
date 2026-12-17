@@ -7,13 +7,16 @@ Electrónica, Universidad del Valle, 2010), dirigido por Edinson Franco Mejía y
 Jhon Sandoval. En 2010 el laboratorio corría sobre RTAI, Scicos y una tarjeta NI-6229, con
 un servosistema de motor DC y codificador incremental y un filtro Butterworth analógico.
 
-El repositorio tiene dos partes:
+El repositorio tiene cuatro partes:
 
 - `src/labremoto/`: los modelos de la tesis (servo en velocidad y en posición, zona muerta,
   saturación, freno, filtro de cuarto orden), una interfaz `Planta` con su versión simulada
   de paso fijo y un PID discreto con antiwindup. Cada coeficiente cita su página.
-- `web/`: el laboratorio virtual en una sola página que abre sin servidor ni red. Simula en
-  el navegador con los mismos coeficientes discretos que Python.
+- `firmware/`: el lazo de control en C++ (`lib/labcore`) para ESP32, Arduino Uno y PC, con
+  las pruebas de equivalencia con el anexo B. Su modelo del servo sale de un encabezado que
+  se genera desde `web/modelos.json`.
+- `web/`: la página del laboratorio, con tres pestañas que corren en el navegador.
+- `verificacion/`: modelos temporales en UPPAAL del firmware del ESP32.
 
 Las páginas que se citan son las impresas al pie del documento; la del PDF es esa más 14.
 
@@ -27,9 +30,9 @@ uv venv .venv && uv pip install --python .venv/bin/python -e ".[dev]"
 .venv/bin/labremoto-exportar                       # web/modelos.json, modelos.js y referencia.json
 ```
 
-El laboratorio se abre con `web/index.html` en cualquier navegador. Un enlace como
-`index.html#servo_velocidad+freno` abre esa planta con el freno puesto. La prueba
-`tests/test_web.py` corre `web/sim.js` con node, si está instalado, y lo compara con Python.
+El laboratorio se abre con `web/index.html` en cualquier navegador, también desde el disco.
+La prueba `tests/test_web.py` corre `web/sim.js` con node, si está instalado, y lo compara
+con Python; `make pruebas` corre además las del firmware y las de la página.
 
 ## Modelos
 
@@ -91,15 +94,69 @@ Las filas que no coinciden quedan en las pruebas como `xfail` estricto, con la c
 Lo que no se reproduce: la aproximación de tercer orden del filtro que usó XMLLAB (p. 76) no
 trae coeficientes en el texto.
 
-## Laboratorio virtual
+## Página web
 
-Tiene selector de planta, deslizadores de Kp, Ki, Kd y referencia, un botón que aplica el freno
-a mitad de la corrida, la respuesta en el tiempo con la acción de control y el Bode del lazo
-abierto con el margen de fase. Simula con el periodo de 30 µs de la tesis. Las ganancias
-iniciales del servo en velocidad son las de la p. 82; las de posición y del filtro se
-escogieron aquí con margen de ganancia mayor que 2.
+Enlace previsto en GitHub Pages: <https://cardel.github.io/labremoto-control/>. El flujo
+`.github/workflows/pages.yml` publica `web/` cuando `pruebas.yml` pasa en `main`. La página
+carga todo desde el repositorio; solo el circuito de CircuitJS viene de falstad.com. Un enlace
+con `#servo`, `#filtro` o `#micro` abre esa pestaña, y los de la versión anterior
+(`#servo_velocidad+freno`, `#servo_posicion`) siguen sirviendo.
 
-![Laboratorio virtual con el freno](figuras/lab_virtual_servo_freno.png)
+**Servo.** El código C++ de `firmware/lib/labcore` compilado a WebAssembly con Emscripten:
+codificador virtual, contador de flancos de la tesis, cuadratura x4, PID, zona muerta y
+saturación, contra el modelo discreto de la ec. (7) a 30 µs. Se escogen Kp, Ki, Kd, la
+referencia, el lazo de velocidad o de posición, el freno y la medición: el contador de la
+tesis con ventana de 100 Hz o de 1 Hz, la cuadratura o la salida ideal del modelo. Muestra la
+respuesta, la acción de control, las métricas y el Bode del lazo abierto. Diez segundos de
+simulación, 333 mil pasos, tardaron 8 ms en chromium sin pantalla sobre un Ryzen 7 7435HS.
+
+![Pestaña Servo](figuras/web_servo.png)
+
+**Filtro.** El Butterworth armado con los componentes de la figura 32: Bode del modelo,
+respuesta a un seno de frecuencia y amplitud ajustables con el modelo discreto, y el mismo
+circuito en [CircuitJS](https://www.falstad.com/circuit/), de Paul Falstad, dentro de un
+marco, con la fuente senoidal y dos osciloscopios. Antes de abrir el marco la página comprueba
+que falstad.com responde; si no, lo oculta y lo dice, y el Bode y la respuesta a un seno siguen
+calculándose en el navegador (`node scripts/probar_web.mjs --sin-red` lo prueba).
+
+![Pestaña Filtro](figuras/web_filtro.png)
+
+**Microcontrolador.** Un Arduino Uno emulado con [AVR8js](https://github.com/wokwi/avr8js)
+(MIT) corre el `.hex` de `firmware/src/main_uno.cpp`, la misma `lib/labcore` con Ts de 1 ms y
+medida en cuadratura por INT0 e INT1. El servo, en JavaScript, lee el PWM de 10 bits del
+pin 9 con un filtro RC de 5 ms y devuelve los canales A y B por los pines 2 y 3. Se ven la
+placa y los LED de `@wokwi/elements`, la gráfica del lazo, el monitor serie con el protocolo
+del firmware y los registros del ATmega328P. En el emulador el paso del lazo tarda como
+máximo 364 µs de los 1000 µs del periodo (orden `TIEMPOS?`); los 30 µs de la tesis no caben en
+un AVR de 16 MHz sin unidad de punto flotante.
+
+![Pestaña Microcontrolador](figuras/web_micro.png)
+
+### Regenerar lo que carga la página
+
+Lo generado se versiona, así que el visitante no construye nada. Para regenerarlo:
+
+| Orden | Qué escribe | Requiere |
+|---|---|---|
+| `make modelo` | `web/modelos.json`, `modelos.js` y el encabezado `firmware/lib/labcore/src/modelo_servo_generado.h` | el entorno de Python |
+| `make wasm` | `web/wasm/labservo.js`, con el `.wasm` incrustado | Emscripten (`source ~/emsdk/emsdk_env.sh`) |
+| `make uno` | `web/firmware/uno.hex` y `uno_hex.js` | PlatformIO |
+| `make vendor` | `web/vendor/`: avr8js, la placa y el LED de `@wokwi/elements` y sus licencias | node y npm |
+| `make web` | las cuatro anteriores | |
+| `make probar-web` | capturas `figuras/web_*.png` y `figuras/prueba_web.json` | chromium |
+
+Las pruebas que amarran la página al firmware:
+
+- `tests/test_wasm.py` corre seis escenarios con el WebAssembly en node y con el ejecutable
+  de PC `pio run -e native_escenario`; las muestras coinciden hasta 1e-9 (la diferencia
+  medida es cero).
+- `tests/test_avr.py` corre el Uno en AVR8js con node: el escalón de 1 V llega a 1 V, la
+  velocidad arranca negativa por el cero de fase no mínima de la ec. (7) y el paso cabe en el
+  periodo. Comprueba además que el `.hex` de la página es el que compila `pio run -e uno`.
+- `tests/test_firmware_modelo.py` falla si el encabezado del firmware no coincide con
+  `web/modelos.json`.
+- `scripts/probar_web.mjs` abre la página con chromium sin pantalla y falla si la consola
+  registra un error.
 
 ## Siguiente paso
 
