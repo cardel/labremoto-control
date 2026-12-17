@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "Si usa este software, cítelo así."
+title: "labremoto-control: laboratorio remoto y virtual de control"
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/cardel/labremoto-control"
+url: "https://cardel.github.io/labremoto-control/"
+authors:
+  - family-names: "Delgado Saavedra"
+    given-names: "Carlos Andrés"
+version: "1.0.0"
+date-released: "2026-12-17"
+references:
+  - type: thesis
+    thesis-type: "Trabajo de grado de Ingeniería Electrónica"
+    title: "Diseño y construcción de un prototipo de laboratorio remoto y virtual para educación en fundamentos de control usando herramientas de libre distribución"
+    authors:
+      - family-names: "Delgado Saavedra"
+        given-names: "Carlos Andrés"
+    institution:
+      name: "Universidad del Valle"
+    year: 2010

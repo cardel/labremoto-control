@@ -3,6 +3,7 @@ name = "labremoto"
 version = "0.1.0"
 description = "Modelos del laboratorio remoto y virtual de control (tesis de pregrado, Univalle, 2010) reconstruidos en Python"
 readme = "README.md"
+license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = ["numpy>=1.26", "scipy>=1.11", "control>=0.10"]
 

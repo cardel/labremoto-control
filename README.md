@@ -1,5 +1,11 @@
 # labremoto-control
 
+Tesis de pregrado de Carlos Andrés Delgado Saavedra en Ingeniería Electrónica (Universidad
+del Valle, 2010), rehecha en 2026: modelos en Python, firmware para ESP32, laboratorio
+virtual en el navegador y verificación temporal. La página está en
+https://cardel.github.io/labremoto-control/ y la tesis, resumida en Markdown, en
+[`docs/tesis/`](docs/tesis/README.md).
+
 Reconstrucción en Python de los modelos del trabajo de grado *Diseño y construcción de un
 prototipo de laboratorio remoto y virtual para educación en fundamentos de control usando
 herramientas de libre distribución*, de Carlos Andrés Delgado Saavedra (Ingeniería
@@ -7,7 +13,7 @@ Electrónica, Universidad del Valle, 2010), dirigido por Edinson Franco Mejía y
 Jhon Sandoval. En 2010 el laboratorio corría sobre RTAI, Scicos y una tarjeta NI-6229, con
 un servosistema de motor DC y codificador incremental y un filtro Butterworth analógico.
 
-El repositorio tiene cuatro partes:
+El repositorio tiene cinco partes:
 
 - `src/labremoto/`: los modelos de la tesis (servo en velocidad y en posición, zona muerta,
   saturación, freno, filtro de cuarto orden), un motor DC físico con freno y codificador
@@ -17,7 +23,10 @@ El repositorio tiene cuatro partes:
   las pruebas de equivalencia con el anexo B. Sus modelos del servo y del motor salen de dos
   encabezados que se generan desde `web/modelos.json`.
 - `web/`: la página del laboratorio, con tres pestañas que corren en el navegador.
-- `verificacion/`: modelos temporales en UPPAAL del firmware del ESP32.
+- `verificacion/`: los plazos del firmware del ESP32, con análisis de tiempo de respuesta,
+  un simulador de la planificación, TChecker y un modelo en UPPAAL.
+- `docs/tesis/`: la tesis de 2010 en Markdown (ficha, hardware, modelos, software,
+  resultados) y las erratas encontradas al rehacerla.
 
 Las páginas que se citan son las impresas al pie del documento; la del PDF es esa más 14.
 
@@ -367,3 +376,8 @@ Las pruebas que amarran la página al firmware:
 `Planta` tiene tres operaciones: aplicar una entrada, avanzar un intervalo y leer la salida.
 Una `PlantaSerie` que hable con un microcontrolador por puerto serie puede implementarlas y
 reemplazar a `PlantaSimulada` sin tocar el PID ni las corridas.
+
+## Licencia y cita
+
+Apache 2.0 (`LICENSE`). Las librerías copiadas en `web/vendor/` conservan las suyas (MIT).
+Para citarlo, `CITATION.cff`.
