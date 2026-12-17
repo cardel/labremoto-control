@@ -1,0 +1,56 @@
+name: pruebas
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+
+      - name: Instalar el paquete, ruff y PlatformIO
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" platformio
+
+      - name: Ruff
+        run: |
+          ruff check src tests scripts firmware
+          ruff format --check src tests scripts firmware
+
+      - name: Encabezado del modelo al dia con web/modelos.json
+        run: python scripts/generar_modelo_firmware.py --comprobar
+
+      - name: Pruebas del firmware en el PC (Unity)
+        working-directory: firmware
+        run: |
+          pio test -e native
+          pio test -e native_float
+
+      - name: Ejecutables de PC y firmware del Uno
+        working-directory: firmware
+        run: pio run -e native -e native_escenario -e uno
+
+      - name: Pytest con cobertura (incluye paridad WASM y Uno en AVR8js)
+        run: pytest --cov=labremoto --cov-report=term-missing
+
+      - name: Prueba de punta a punta del firmware de PC
+        working-directory: firmware
+        run: python herramientas/prueba_punta_a_punta.py --stdio
