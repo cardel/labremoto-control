@@ -1,0 +1,4 @@
+# Se regeneran con ./verificar.sh
+trazas/cordura_*
+modelos/bis.tck
+__pycache__/

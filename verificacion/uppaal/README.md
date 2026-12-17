@@ -12,6 +12,10 @@ Dos modelos de autómatas temporizados, uno por núcleo, generados por
   `J` después de la liberación (la espera activa tarda en verlo), ejecuta
   hasta `C_CTRL` y queda suspendida (cronómetro detenido) mientras corre la
   ISR.
+- Si un periodo se libera mientras corre la ISR, la tarea pasa a `Retrasada`
+  y empieza cuando la ISR termina. Corregido el 17 de diciembre de 2026: antes
+  la tarea corría durante la ISR. El cambio no se ha verificado con verifyta
+  (licencia vencida); la misma semántica sí se verificó en `../tchecker/`.
 - `IsrCodificador` atiende un flanco pendiente de inmediato, no se puede
   interrumpir y tarda hasta `C_ENC`. Limpia el pendiente al terminar, que es
   la lectura conservadora: en el ESP32 el estado de la interrupción se limpia

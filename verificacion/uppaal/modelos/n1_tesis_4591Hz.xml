@@ -41,11 +41,20 @@ urgent broadcast chan isrIni, isrFin;</declaration>
 bool muestreado = false;</declaration>
 <location id="c0" x="0" y="0"><name x="-30" y="-40">Espera</name></location>
 <location id="c1" x="400" y="0"><name x="380" y="-40">Ejecuta</name><label kind="invariant" x="300" y="20">w &lt;= (muestreado ? C_CTRL + J : J)</label></location>
+<location id="c3" x="0" y="400"><name x="-40" y="420">Retrasada</name></location>
 <location id="c2" x="400" y="400"><name x="380" y="420">Suspendida</name><label kind="invariant" x="380" y="440">w' == 0</label></location>
 <init ref="c0"/>
 <transition><source ref="c0"/><target ref="c1"/>
+<label kind="guard" x="150" y="-50">!enIsr</label>
 <label kind="synchronisation" x="150" y="-30">liberar?</label>
 <label kind="assignment" x="150" y="10">w = 0, r = 0</label></transition>
+<transition><source ref="c0"/><target ref="c3"/>
+<label kind="guard" x="-200" y="160">enIsr</label>
+<label kind="synchronisation" x="-200" y="180">liberar?</label>
+<label kind="assignment" x="-200" y="200">r = 0</label></transition>
+<transition><source ref="c3"/><target ref="c1"/>
+<label kind="synchronisation" x="100" y="380">isrFin?</label>
+<label kind="assignment" x="100" y="400">w = 0</label></transition>
 <transition><source ref="c1"/><target ref="c1"/>
 <label kind="guard" x="440" y="-140">!muestreado</label>
 <label kind="assignment" x="440" y="-120">muestreado = true,

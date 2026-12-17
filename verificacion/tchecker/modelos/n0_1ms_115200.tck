@@ -1,0 +1,24 @@
+system:nucleo0
+# P_M=10000 C_SER=200 T_LINEA=36458 DORMIR=10000 CAP=64
+event:tau
+int:1:0:64:0:cola
+int:1:0:1:0:desborde
+clock:1:p
+clock:1:s
+process:Productor
+location:Productor:Periodo{initial: : invariant: p<=10000}
+edge:Productor:Periodo:Periodo:tau{provided: p==10000 : do: p=0; if cola==64 then desborde=1 else cola=cola+1 end}
+process:Serie
+location:Serie:Duerme{initial: : invariant: s<=10000}
+location:Serie:Revisa{committed:}
+location:Serie:Formatea{invariant: s<=200}
+location:Serie:Transmite{invariant: s<=36458}
+edge:Serie:Duerme:Revisa:tau{provided: s==10000}
+edge:Serie:Revisa:Duerme:tau{provided: cola==0 : do: s=0}
+edge:Serie:Revisa:Formatea:tau{provided: cola>0 : do: s=0; cola=cola-1}
+edge:Serie:Formatea:Transmite:tau{provided: s==200 : do: s=0}
+edge:Serie:Transmite:Revisa:tau{provided: s==36458}
+process:Obs
+location:Obs:Vigila{initial:}
+location:Obs:E_desborde{labels: desborde}
+edge:Obs:Vigila:E_desborde:tau{provided: desborde==1}

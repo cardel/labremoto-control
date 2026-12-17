@@ -1,0 +1,65 @@
+system:nucleo1
+# modo=isr variante=bajo TS=300 C_CTRL=100 C_CTRL_MIN=20 J=10 C_ENC=30 C_ENC_MIN=10 DE=544 HA=1088
+event:tau
+event:liberar
+event:flanco
+event:susp
+event:fin
+event:fin_tarde
+int:1:0:1:0:trabajo
+int:1:0:1:0:vencido
+int:1:0:1:0:perdido
+int:1:0:1:0:enIsr
+int:1:0:1:0:saturado
+int:1:0:1:0:tarde
+int:1:0:2:0:cambios
+int:1:0:64:0:k
+int:1:0:32767:0:cnt
+clock:1:t
+clock:1:w
+clock:1:r
+clock:1:y
+clock:1:x
+process:Reloj
+location:Reloj:Periodo{initial: : invariant: t<=300}
+edge:Reloj:Periodo:Periodo:liberar{provided: t==300 : do: if trabajo==1 then vencido=1 end; trabajo=1; t=0}
+process:Control
+location:Control:Espera{initial:}
+location:Control:Ejecuta0{invariant: w<=10+k*30}
+location:Control:Ejecuta1{invariant: w<=110+k*30}
+location:Control:Suspendida0
+location:Control:Suspendida1
+location:Control:Retrasada
+location:Control:Liberada{committed:}
+edge:Control:Espera:Liberada:liberar{do: r=0; k=0}
+edge:Control:Liberada:Ejecuta0:tau{provided: enIsr==0 : do: w=0}
+edge:Control:Liberada:Retrasada:tau{provided: enIsr==1}
+edge:Control:Retrasada:Ejecuta0:fin{do: w=0}
+edge:Control:Ejecuta0:Ejecuta1:tau{}
+edge:Control:Ejecuta1:Espera:tau{provided: w>=20+k*30 : do: trabajo=0}
+edge:Control:Ejecuta0:Suspendida0:susp{do: if k<64 then k=k+1 else saturado=1 end}
+edge:Control:Ejecuta1:Suspendida1:susp{do: if k<64 then k=k+1 else saturado=1 end}
+edge:Control:Suspendida0:Ejecuta0:fin
+edge:Control:Suspendida1:Ejecuta1:fin
+process:Isr
+location:Isr:Libre{initial:}
+location:Isr:Corre{invariant: y<=30}
+edge:Isr:Libre:Corre:flanco{do: y=0; enIsr=1}
+edge:Isr:Corre:Corre:flanco{do: perdido=1}
+edge:Isr:Corre:Libre:fin{provided: y>=30 : do: enIsr=0}
+process:Cod
+location:Cod:Gira{initial:}
+edge:Cod:Gira:Gira:flanco{provided: x>=544 : do: x=0}
+process:Obs
+location:Obs:Vigila{initial:}
+location:Obs:E_vencido{labels: vencido}
+edge:Obs:Vigila:E_vencido:tau{provided: vencido==1}
+location:Obs:E_perdido{labels: perdido}
+edge:Obs:Vigila:E_perdido:tau{provided: perdido==1}
+location:Obs:E_saturado{labels: saturado}
+edge:Obs:Vigila:E_saturado:tau{provided: saturado==1}
+location:Obs:E_tarde{labels: tarde}
+edge:Obs:Vigila:E_tarde:tau{provided: tarde==1}
+sync:Reloj@liberar:Control@liberar?
+sync:Cod@flanco:Isr@flanco:Control@susp?
+sync:Isr@fin:Control@fin?

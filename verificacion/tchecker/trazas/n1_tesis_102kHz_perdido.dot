@@ -1,0 +1,9 @@
+digraph nucleo1 {
+  0 [clockval="$0=0,t=0,w=0,r=0,y=0,x=0", initial="true", intval="trabajo=0,vencido=0,perdido=0,enIsr=0,saturado=0,tarde=0,cambios=0,k=0,cnt=0", labels="", vloc="<Periodo,Espera,Libre,Gira,Vigila>", zone="(t==0 && w==0 && r==0 && y==0 && x==0 && t==w && t==r && t==y && t==x && w==r && w==y && w==x && r==y && r==x && y==x)"]
+  1 [clockval="$0=0,t=48,w=48,r=48,y=48,x=0", intval="trabajo=0,vencido=0,perdido=0,enIsr=0,saturado=0,tarde=0,cambios=1,k=0,cnt=0", labels="", vloc="<Periodo,Espera,Libre,Gira,Vigila>", zone="(48<=t<=300 && 48<=w<=300 && 48<=r<=300 && 48<=y<=300 && x==0 && t==w && t==r && t==y && 48<=t-x<=300 && w==r && w==y && 48<=w-x<=300 && r==y && 48<=r-x<=300 && 48<=y-x<=300)"]
+  2 [clockval="$0=0,t=96,w=96,r=96,y=96,x=0", intval="trabajo=0,vencido=0,perdido=1,enIsr=0,saturado=0,tarde=0,cambios=2,k=0,cnt=0", labels="", vloc="<Periodo,Espera,Libre,Gira,Vigila>", zone="(96<=t<=300 && 96<=w<=300 && 96<=r<=300 && 96<=y<=300 && x==0 && t==w && t==r && t==y && 96<=t-x<=300 && w==r && w==y && 96<=w-x<=300 && r==y && 96<=r-x<=300 && 96<=y-x<=300)"]
+  3 [clockval="$0=0,t=96,w=96,r=96,y=96,x=0", final="true", intval="trabajo=0,vencido=0,perdido=1,enIsr=0,saturado=0,tarde=0,cambios=2,k=0,cnt=0", labels="perdido", vloc="<Periodo,Espera,Libre,Gira,E_perdido>", zone="(96<=t<=300 && 96<=w<=300 && 96<=r<=300 && 96<=y<=300 && 0<=x<=204 && t==w && t==r && t==y && 96<=t-x<=300 && w==r && w==y && 96<=w-x<=300 && r==y && 96<=r-x<=300 && 96<=y-x<=300)"]
+  0 -> 1 [delay="48", guard="x>=48", reset="x=0", src_invariant="t<=300", sync="", tgt_invariant="t<=300", vedge="<Cod@tau>"]
+  1 -> 2 [delay="48", guard="x>=48", reset="x=0", src_invariant="t<=300", sync="", tgt_invariant="t<=300", vedge="<Cod@tau>"]
+  2 -> 3 [delay="0", guard="", reset="", src_invariant="t<=300", sync="", tgt_invariant="t<=300", vedge="<Obs@tau>"]
+}
