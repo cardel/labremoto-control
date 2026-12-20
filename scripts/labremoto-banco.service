@@ -1,0 +1,21 @@
+# Unidad de systemd para el banco virtual (scripts/banco_virtual.py) en una VM.
+# Pasos en docs/remoto-emqx.md. La contraseña del broker va en
+# /etc/labremoto/banco.env (permisos 600), nunca en este archivo:
+#   EMQX_HOST=<servidor del despliegue de EMQX>
+#   EMQX_USUARIO=banco1
+#   EMQX_CLAVE=<contraseña del usuario banco1>
+[Unit]
+Description=Banco virtual del laboratorio remoto (labremoto-control)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=labremoto
+WorkingDirectory=/opt/labremoto-control
+EnvironmentFile=/etc/labremoto/banco.env
+ExecStart=/opt/labremoto-control/.venv/bin/python scripts/banco_virtual.py --host ${EMQX_HOST} --ca /etc/labremoto/emqx-ca.pem --banco banco1 --programa /opt/labremoto-control/banco-pc
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

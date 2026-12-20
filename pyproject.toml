@@ -9,6 +9,8 @@ dependencies = ["numpy>=1.26", "scipy>=1.11", "control>=0.10"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff==0.17.8", "matplotlib>=3.8"]
+# Banco virtual conectado a un broker MQTT (scripts/banco_virtual.py).
+remoto = ["paho-mqtt>=2"]
 
 [build-system]
 requires = ["setuptools>=68"]

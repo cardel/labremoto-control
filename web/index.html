@@ -44,6 +44,11 @@
   .atajos button { width: auto; margin: 0; font-family: monospace; font-size: 0.8rem; }
   .placa { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
   .leds { display: flex; gap: 18px; align-items: flex-end; font-size: 0.78rem; color: var(--suave); text-align: center; }
+  #remoto aside input[type=text], #remoto aside input[type=password], #remoto aside input[type=number] {
+    width: 100%; padding: 6px; margin-top: 6px; font-size: 0.9rem; }
+  #remoto aside button:disabled { opacity: 0.5; cursor: default; }
+  pre#r-serie { background: #0f172a; color: #d1fae5; font-size: 0.78rem; height: 15.5em; overflow: hidden;
+                padding: 8px; border-radius: 6px; margin: 8px 0; white-space: pre-wrap; }
   #m-reg { grid-template-columns: repeat(6, 1fr); font-family: monospace; }
   @media (max-width: 900px) { .pestana.activa { grid-template-columns: 1fr; } .metricas, #m-reg { grid-template-columns: repeat(2, 1fr); } }
 </style>
@@ -59,6 +64,7 @@
     <button role="tab" id="t-servo" aria-controls="servo" aria-selected="true">Servo</button>
     <button role="tab" id="t-filtro" aria-controls="filtro" aria-selected="false">Filtro</button>
     <button role="tab" id="t-micro" aria-controls="micro" aria-selected="false">Microcontrolador</button>
+    <button role="tab" id="t-remoto" aria-controls="remoto" aria-selected="false">Motor con freno remoto</button>
   </nav>
 </header>
 
@@ -277,6 +283,70 @@
   </div>
 </main>
 
+<!-- Motor con freno remoto: banco virtual por MQTT -->
+<main class="pestana" id="remoto" role="tabpanel" aria-labelledby="t-remoto">
+  <aside>
+    <label for="r-url">Broker (WebSocket seguro)</label>
+    <input id="r-url" type="text" placeholder="wss://servidor:8084/mqtt" autocomplete="off" spellcheck="false">
+    <label for="r-usuario">Usuario</label>
+    <input id="r-usuario" type="text" autocomplete="username" spellcheck="false">
+    <label for="r-clave">Contraseña</label>
+    <input id="r-clave" type="password" autocomplete="current-password">
+    <label for="r-banco">Banco</label>
+    <input id="r-banco" type="text" value="banco1" spellcheck="false">
+    <button id="r-conectar" type="button">Conectar</button>
+    <label>Estado<span class="fila"><output id="r-estado"></output></span></label>
+    <label>Turno<span class="fila"><output id="r-turno"></output></span></label>
+    <button id="r-pedir" type="button">Pedir turno</button>
+    <button id="r-soltar" type="button">Soltar turno</button>
+    <label for="r-modo">Lazo</label>
+    <select id="r-modo">
+      <option value="VELOCIDAD">Control de velocidad</option>
+      <option value="POSICION">Control de posición</option>
+      <option value="ABIERTO">Lazo abierto</option>
+    </select>
+    <label for="r-medida">Medida de la velocidad</label>
+    <select id="r-medida">
+      <option value="TESIS">Contador de la tesis (anexo B)</option>
+      <option value="CUAD">Cuadratura x4</option>
+    </select>
+    <label for="r-kp">Kp</label>
+    <input id="r-kp" type="number" step="0.01" value="0.03">
+    <label for="r-ki">Ki</label>
+    <input id="r-ki" type="number" step="0.01" value="0.25">
+    <label for="r-kd">Kd</label>
+    <input id="r-kd" type="number" step="0.001" value="0">
+    <label for="r-ref"><span class="fila"><span>Referencia</span><output id="r-ref-v"></output></span></label>
+    <input id="r-ref" type="range" min="-6" max="6" step="0.1" value="1">
+    <label for="r-freno"><span class="fila"><span>Freno</span><output id="r-freno-v"></output></span></label>
+    <input id="r-freno" type="range" min="0" max="10" step="1" value="0">
+    <button id="r-aplicar" type="button">Enviar el experimento</button>
+    <button id="r-inicio" type="button">INICIO</button>
+    <button id="r-paro" type="button">PARO</button>
+    <p class="nota" id="r-aviso"></p>
+    <p class="nota">El motor con freno de esta pestaña corre en un servidor, no en la página: el firmware
+      del laboratorio compilado para PC, con la misma <code>lib/labcore</code> y el modelo del motor con
+      freno, detrás de un broker MQTT (<code>scripts/banco_virtual.py</code>). La página solo manda órdenes y
+      recibe lo que calcula el banco, con el retardo de la red, como en el laboratorio remoto de la tesis.</p>
+    <p class="nota">El lazo corre en el banco, no en la página: la red solo lleva órdenes y muestras, así que
+      su retardo no cambia la estabilidad. Un estudiante a la vez, con turnos de 10 minutos que se sueltan
+      tras 60 s sin órdenes. La página manda como mucho 4 mensajes por segundo, el banco acepta REF de
+      hasta 6 V y muestras cada 20 ms o más, y para todo cuando el tráfico del mes se acerca a la capa
+      gratuita del broker. La contraseña no se guarda.</p>
+  </aside>
+  <div class="columna">
+    <section>
+      <h2>Respuesta del banco</h2>
+      <canvas id="r-tiempo" height="260"></canvas>
+      <canvas id="r-accion" height="130"></canvas>
+    </section>
+    <section>
+      <h2>Mensajes</h2>
+      <pre id="r-serie"></pre>
+    </section>
+  </div>
+</main>
+
 <script src="modelos.js"></script>
 <script src="sim.js"></script>
 <script src="js/graficas.js"></script>
@@ -288,10 +358,14 @@
 <script src="js/servo.js"></script>
 <script src="js/filtro.js"></script>
 <script src="js/micro.js"></script>
+<script src="vendor/mqtt.min.js"></script>
+<script src="remoto.config.js"></script>
+<script src="js/remoto.js"></script>
 <script>
 "use strict";
 (function () {
-  var PESTANAS = { servo: window.PestanaServo, filtro: window.PestanaFiltro, micro: window.PestanaMicro };
+  var PESTANAS = { servo: window.PestanaServo, filtro: window.PestanaFiltro, micro: window.PestanaMicro,
+    remoto: window.PestanaRemoto };
   var actual = null;
 
   function activar(nombre) {
@@ -305,7 +379,7 @@
     PESTANAS[nombre].mostrar();
   }
 
-  // Enlaces: #servo, #filtro, #micro; #servo+motor+freno abre el motor con
+  // Enlaces: #servo, #filtro, #micro, #remoto; #servo+motor+freno abre el motor con
   // el freno puesto. Los de la versión anterior
   // (#servo_velocidad+freno, #servo_posicion, #filtro) siguen sirviendo.
   var pedido = decodeURIComponent(location.hash.slice(1)).split("+");
@@ -320,7 +394,8 @@
     });
   });
   window.addEventListener("resize", function () { if (actual) PESTANAS[actual].mostrar(); });
-  Promise.all([PestanaServo.iniciar(opciones), PestanaFiltro.iniciar(), PestanaMicro.iniciar()])
+  Promise.all([PestanaServo.iniciar(opciones), PestanaFiltro.iniciar(), PestanaMicro.iniciar(),
+    PestanaRemoto.iniciar()])
     .then(function () { activar(inicial); document.body.setAttribute("data-listo", "1"); })
     .catch(function (e) { console.error(e); document.body.setAttribute("data-listo", "error"); });
 })();
