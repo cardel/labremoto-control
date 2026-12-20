@@ -25,6 +25,7 @@ if [[ $cambiar == si || ! -f "$datos" ]]; then
   echo
   [[ -n "$clave" ]] || { echo "contraseña vacía" >&2; exit 2; }
   mkdir -p "$(dirname "$datos")"
+  rm -f "$datos"  # uno que ya existiera conservaría sus permisos
   (umask 077 && printf 'EMQX_USUARIO=banco1\nEMQX_CLAVE=%s\n' "$clave" > "$datos")
 fi
 # Se lee como texto, sin ejecutarlo: la contraseña puede llevar cualquier signo.
