@@ -35,7 +35,8 @@ def test_pagina_carga_todo_desde_el_repositorio():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="falta node")
-def test_practicas_y_metricas():
-    ruta = Path(__file__).resolve().parent / "js" / "practicas.test.js"
+@pytest.mark.parametrize("archivo", ["practicas.test.js", "ecuaciones.test.js"])
+def test_guiones_de_la_pagina(archivo):
+    ruta = Path(__file__).resolve().parent / "js" / archivo
     r = subprocess.run(["node", "--test", str(ruta)], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-3000:]

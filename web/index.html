@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Laboratorio remoto y virtual de control</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <style>
   :root { --fondo: #f6f7f9; --panel: #ffffff; --texto: #1d2330; --suave: #5b6475; --borde: #d8dce3; }
   * { box-sizing: border-box; }
@@ -51,7 +52,7 @@
   .cadena { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 10px 0; font-size: 0.82rem; }
   .cadena li { background: var(--fondo); border: 1px solid var(--borde); border-radius: 6px; padding: 5px 9px; }
   .cadena li:not(:last-child)::after { content: " →"; color: var(--suave); }
-  .ecuaciones { background: var(--fondo); border-radius: 6px; padding: 10px; overflow-x: auto; font-size: 0.85rem; }
+  div.tex { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
   #r-modelo { min-width: 0; font-size: 0.9rem; line-height: 1.5; }
   #r-modelo summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
   #r-modelo table { border-collapse: collapse; margin: 8px 0; font-size: 0.85rem; }
@@ -61,6 +62,7 @@
   pre#r-serie { background: #0f172a; color: #d1fae5; font-size: 0.78rem; height: 15.5em; overflow: hidden;
                 padding: 8px; border-radius: 6px; margin: 8px 0; white-space: pre-wrap; }
   #m-reg { grid-template-columns: repeat(6, 1fr); font-family: monospace; }
+  @media (max-width: 500px) { #r-modelo .katex { font-size: 1em; } }
   @media (max-width: 900px) { .pestana.activa { grid-template-columns: 1fr; } .metricas, #m-reg { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -384,34 +386,37 @@
       <h2>El motor que se simula y cómo se simula</h2>
       <p>El banco es un modelo del servosistema de la tesis de 2010: un motor DC con reductor, un resorte que
         mueve un volante y un freno de corrientes parásitas. El modelo tiene cuatro estados: la corriente
-        <var>i</var>, la velocidad del motor <var>ωm</var>, la torsión del resorte <var>δ</var> y la velocidad
-        del eje de salida <var>ωl</var>.</p>
+        <span class="tex">i</span>, la velocidad del motor <span class="tex">\omega_m</span>, la torsión del resorte <span class="tex">\delta</span> y la velocidad
+        del eje de salida <span class="tex">\omega_l</span>.</p>
       <ol class="cadena">
         <li>Red (MQTT)</li><li>PID del firmware</li><li>Zona muerta y saturación</li><li>Retardo de 86 ms</li>
         <li>Armadura, hasta 2 A</li><li>Motor y freno</li><li>Reductor y resorte</li><li>Volante</li>
         <li>Codificador y contador</li>
       </ol>
-      <pre class="ecuaciones">L  di/dt  = Ka·u − R·i − Ke·ωm
-Jm dωm/dt = Kt·i − k·δ/n − cf(x)·ωm
-   dδ/dt  = ωm/n − ωl
-Jl dωl/dt = k·δ</pre>
-      <p>La medida del codificador vuelve al PID, que calcula la acción <var>u</var>. El freno va de 0 a 10 y
-        agrega el par <var>cf(x)·ωm</var>, contrario al giro. El coeficiente <var>cf</var> se calcula para que la
-        velocidad máxima siga la curva que la tesis ajustó a sus mediciones: 7,09·x<sup>−1,13</sup> V (p. 40).</p>
+      <div class="tex">\begin{aligned}
+        L\,\frac{di}{dt} &amp;= K_a\,u - R\,i - K_e\,\omega_m \\[6pt]
+        J_m\,\frac{d\omega_m}{dt} &amp;= K_t\,i - \frac{k\,\delta}{n} - c_f(x)\,\omega_m \\[6pt]
+        \frac{d\delta}{dt} &amp;= \frac{\omega_m}{n} - \omega_l \\[6pt]
+        J_l\,\frac{d\omega_l}{dt} &amp;= k\,\delta
+      \end{aligned}</div>
+      <p>La medida del codificador vuelve al PID, que calcula la acción <span class="tex">u</span>. El freno va de 0 a 10 y
+        agrega el par <span class="tex">c_f(x)\,\omega_m</span>, contrario al giro. El coeficiente <span class="tex">c_f</span> se calcula para que la
+        velocidad máxima, en voltios, siga la curva que la tesis ajustó a sus mediciones (p. 40):</p>
+      <div class="tex">V_{\text{máx}}(x) = 7{,}09\,x^{-1{,}13}</div>
       <details>
         <summary>De dónde sale cada valor</summary>
         <table>
           <tr><th>Parámetro</th><th>Valor</th><th>Origen</th></tr>
-          <tr><td>Reductor n</td><td>30</td><td>tesis, p. 32</td></tr>
-          <tr><td>Corriente máxima</td><td>2 A</td><td>tesis, tabla 15 y p. 39</td></tr>
-          <tr><td>Kt = Ke</td><td>0,0382 N·m/A</td><td>supuesto: 24 V a 6000 rpm</td></tr>
-          <tr><td>R</td><td>8 Ω</td><td>supuesto: 24 V entre 3 A</td></tr>
-          <tr><td>L</td><td>8 mH</td><td>supuesto: constante eléctrica de 1 ms</td></tr>
-          <tr><td>Ka</td><td>17,03 V/V</td><td>ajustado</td></tr>
-          <tr><td>Jm</td><td>2,749·10<sup>−5</sup> kg·m²</td><td>ajustado</td></tr>
-          <tr><td>k</td><td>0,4861 N·m/rad</td><td>ajustado</td></tr>
-          <tr><td>Jl</td><td>0,01516 kg·m²</td><td>ajustado</td></tr>
-          <tr><td>Retardo</td><td>85,9 ms</td><td>ajustado</td></tr>
+          <tr><td>Reductor <span class="tex">n</span></td><td><span class="tex">30</span></td><td>tesis, p. 32</td></tr>
+          <tr><td>Corriente máxima <span class="tex">i_{\text{máx}}</span></td><td><span class="tex">2\ \text{A}</span></td><td>tesis, tabla 15 y p. 39</td></tr>
+          <tr><td><span class="tex">K_t = K_e</span></td><td><span class="tex">0{,}0382\ \text{N·m/A}</span></td><td>supuesto: 24 V a 6000 rpm</td></tr>
+          <tr><td><span class="tex">R</span></td><td><span class="tex">8\ \Omega</span></td><td>supuesto: 24 V entre 3 A</td></tr>
+          <tr><td><span class="tex">L</span></td><td><span class="tex">8\ \text{mH}</span></td><td>supuesto: constante eléctrica de 1 ms</td></tr>
+          <tr><td><span class="tex">K_a</span></td><td><span class="tex">17{,}03\ \text{V/V}</span></td><td>ajustado</td></tr>
+          <tr><td><span class="tex">J_m</span></td><td><span class="tex">2{,}749\times 10^{-5}\ \text{kg·m}^2</span></td><td>ajustado</td></tr>
+          <tr><td><span class="tex">k</span></td><td><span class="tex">0{,}4861\ \text{N·m/rad}</span></td><td>ajustado</td></tr>
+          <tr><td><span class="tex">J_l</span></td><td><span class="tex">0{,}01516\ \text{kg·m}^2</span></td><td>ajustado</td></tr>
+          <tr><td>Retardo</td><td><span class="tex">85{,}9\ \text{ms}</span></td><td>ajustado</td></tr>
         </table>
         <p>Los valores ajustados salen de mínimos cuadrados contra el escalón de 1 V del modelo que identificó la
           tesis, la ecuación (7). La diferencia entre las dos curvas es de 0,037 V (RMS) durante 5 s.</p>
@@ -419,10 +424,13 @@ Jl dωl/dt = k·δ</pre>
       <details>
         <summary>Cómo se simula</summary>
         <ol>
-          <li>Las ecuaciones se discretizan con la exponencial de la matriz, para un periodo de 30 µs.</li>
+          <li>Las ecuaciones se discretizan con la exponencial de la matriz, para un periodo de 30 µs. El retardo
+            de 86 ms son 2862 periodos:
+            <div class="tex">\mathbf{x}_{j+1} = A\,\mathbf{x}_j + B_u\,u_{j-2862} - B_f\,c_f(x)\,\omega_{m,j}</div></li>
           <li>En cada periodo la entrada pasa por la zona muerta de 0,1 V y la saturación de 1,8 V y −1,9 V, y
             espera 86 ms en una cola.</li>
-          <li>La tensión de armadura se recorta para que la corriente no pase de 2 A, y avanzan los cuatro estados.</li>
+          <li>La tensión de armadura se recorta para que la corriente no pase de 2 A, y avanzan los cuatro estados:
+            <div class="tex">K_e\,\omega_m - R\,i_{\text{máx}} \le K_a\,u \le K_e\,\omega_m + R\,i_{\text{máx}}</div></li>
           <li>El ángulo del eje genera los canales A y B de un codificador de 1024 pulsos por vuelta. El firmware
             los cuenta como el equipo de la tesis, cada 10 ms, y por eso la medida avanza a saltos de 0,2 V.</li>
           <li>El PID es el del firmware para ESP32, compilado para el computador donde corre el banco.</li>
@@ -459,6 +467,7 @@ Jl dωl/dt = k·δ</pre>
 <script src="vendor/mqtt.min.js"></script>
 <script src="remoto.config.js"></script>
 <script src="js/ingreso.js"></script>
+<script src="vendor/katex/katex.min.js"></script>
 <script src="js/practicas.js"></script>
 <script src="js/remoto.js"></script>
 <script>

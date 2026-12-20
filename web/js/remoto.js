@@ -21,6 +21,10 @@
   var COLA_MAX = 24;
   var LATIDO_MS = 20000;       // el banco suelta el turno tras 60 s sin órdenes
   var ESTADOS = { en_linea: "en línea", sin_cuota: "sin cuota este mes", desconectado: "apagado" };
+  var AVISOS = {
+    "no se pudo comprobar tu cuenta": "La clave del curso es correcta, pero el banco no aceptó tu cuenta. " +
+      "Sal de la cuenta y vuelve a entrar. Si sigue igual, avísale al docente: hay que reiniciar el banco."
+  };
   // Voltios que salta la lectura de cada medida: una cuenta del contador de la tesis y dos de la cuadratura.
   var RESOLUCION = { TESIS: 0.2, CUAD: 0.1 };
   var VENTANA = 10;            // segundos en la gráfica
@@ -109,6 +113,8 @@
           if (l === "OK ENTRAR") identificado = true;
           // El permiso dura una hora: si venció, se manda uno nuevo.
           if (l === "ERR falta entrar con tu cuenta") identificarse();
+          if (l.indexOf("ERR ") === 0) $("r-aviso").textContent = AVISOS[l.slice(4)] || "El banco respondió: " + l.slice(4) + ".";
+          else if (l === "OK ENTRAR" || l === "OK PEDIR") $("r-aviso").textContent = "";
           registrar(l);
         }
       });
@@ -364,7 +370,16 @@
     raiz.Ingreso.entrar(servicio).catch(function (e) { $("r-ingreso-aviso").textContent = raiz.Ingreso.mensaje(e); });
   }
 
+  // Las ecuaciones de #r-modelo están en LaTeX en la página; sin KaTeX se lee el LaTeX.
+  function dibujarEcuaciones() {
+    if (!raiz.katex) return;
+    Array.prototype.forEach.call(document.querySelectorAll("#r-modelo .tex"), function (e) {
+      raiz.katex.render(e.textContent, e, { displayMode: e.tagName === "DIV", throwOnError: false });
+    });
+  }
+
   function iniciar() {
+    dibujarEcuaciones();
     crearBotonesDeIngreso();
     $("r-acepto").addEventListener("change", permitirIngreso);
     $("r-salir").addEventListener("click", function () { raiz.Ingreso.salir(); });

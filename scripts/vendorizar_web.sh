@@ -7,6 +7,7 @@
 #   @wokwi/elements placa Arduino Uno y LED como elementos web (MIT), con lit
 #                   (BSD-3-Clause, Google)
 #   mqtt            cliente MQTT.js para la pestana Remoto (MIT)
+#   katex           ecuaciones de la pestana Remoto (MIT), solo con fuentes woff2
 #   firebase        ingreso con Google o GitHub en la pestana Remoto (Apache-2.0)
 set -euo pipefail
 raiz="$(cd "$(dirname "$0")/.." && pwd)"
@@ -33,6 +34,14 @@ for f in firebase-app-compat firebase-auth-compat; do
   sed '/^\/\/# sourceMappingURL=/d' "$nm/firebase/$f.js" >"$dest/$f.js"
 done
 
+rm -rf "$dest/katex"
+mkdir -p "$dest/katex/fonts"
+cp "$nm/katex/dist/katex.min.js" "$dest/katex/"
+cp "$nm"/katex/dist/fonts/*.woff2 "$dest/katex/fonts/"
+# Todos los navegadores que corren la pagina leen woff2: se quitan las demas fuentes.
+sed -E 's/,url\([^)]*\.(woff|ttf)\) format\("[a-z]+"\)//g' "$nm/katex/dist/katex.min.css" >"$dest/katex/katex.min.css"
+cp "$nm/katex/LICENSE" "$dest/LICENSE.katex"
+
 cp "$nm/avr8js/LICENSE" "$dest/LICENSE.avr8js"
 cp "$nm/mqtt/LICENSE.md" "$dest/LICENSE.mqtt"
 cp "$nm/@wokwi/elements/LICENSE" "$dest/LICENSE.wokwi-elements"
@@ -42,7 +51,7 @@ cp "$raiz/LICENSE" "$dest/LICENSE.firebase"
 {
   echo "Paquetes de terceros incluidos en esta carpeta (generados por scripts/vendorizar_web.sh)."
   echo
-  for p in avr8js @wokwi/elements lit lit-html lit-element @lit/reactive-element mqtt firebase; do
+  for p in avr8js @wokwi/elements lit lit-html lit-element @lit/reactive-element mqtt katex firebase; do
     v="$(node -p "require('$nm/$p/package.json').version" 2>/dev/null || echo '?')"
     l="$(node -p "require('$nm/$p/package.json').license" 2>/dev/null || echo '?')"
     echo "- $p $v, licencia $l"
