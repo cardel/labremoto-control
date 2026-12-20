@@ -18,6 +18,7 @@ RUTAS = [
     "web/js/remoto.js",
     "web/js/ingreso.js",
     "web/js/practicas.js",
+    "web/js/comparar.js",
     "web/remoto.config.js",
     "scripts/banco_virtual.py",
     "src/labremoto/remoto.py",

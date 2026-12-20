@@ -374,6 +374,9 @@
       <canvas id="r-tiempo" height="260"></canvas>
       <canvas id="r-accion" height="130"></canvas>
       <p class="nota" id="r-metricas"></p>
+      <label class="casilla"><input id="r-comparar" type="checkbox" checked> <span>Comparar con el modelo de la
+        tesis</span></label>
+      <p class="nota" id="r-diferencia"></p>
       <button id="r-csv" type="button" disabled>Descargar CSV</button>
     </section>
     <section id="r-guia" hidden>
@@ -437,6 +440,15 @@
         </ol>
       </details>
       <details>
+        <summary>Qué compara la línea verde</summary>
+        <p>La línea verde es el modelo que identificó la tesis, la ecuación (7), con el mismo PID y el mismo
+          escalón. Corre en tu navegador, sin red y sin codificador. El banco simula el motor físico de esta
+          sección, con codificador y contador. La tesis hizo una comparación parecida entre el proceso real, el
+          emulado y el simulado (p. 82 y 83).</p>
+        <p>Sin freno las dos curvas deben quedar cerca. Con freno se separan: la ecuación (7) no lo incluye y la
+          línea verde solo recorta la velocidad en el máximo que da la curva del freno.</p>
+      </details>
+      <details>
         <summary>Qué no reproduce</summary>
         <ul>
           <li>La diferencia entre los dos sentidos de giro: en la tesis el negativo es cerca de 8 % más rápido.</li>
@@ -469,6 +481,7 @@
 <script src="js/ingreso.js"></script>
 <script src="vendor/katex/katex.min.js"></script>
 <script src="js/practicas.js"></script>
+<script src="js/comparar.js"></script>
 <script src="js/remoto.js"></script>
 <script>
 "use strict";

@@ -205,7 +205,7 @@
   }
 
   var api = { simular: simular, bode: bode, metricas: metricas, crearPlanta: crearPlanta,
-    crearMotor: crearMotor, coeficienteFreno: coeficienteFreno };
+    crearMotor: crearMotor, crearPID: crearPID, coeficienteFreno: coeficienteFreno };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.LabSim = api;
 })(this);

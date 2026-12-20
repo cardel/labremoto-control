@@ -36,6 +36,8 @@
   var corrida = [], CORRIDA_MAX = 30000, CORRIDA_HOLGURA = 1000;
   var ultimoMetricas = 0, claveMetricas = "";
   var turno = { mio: false, ocupado: false, restante: 0, desde: 0 };
+  // Lo último que se envió al banco y el modelo de la tesis que corre con esos ajustes (js/comparar.js).
+  var enviado = null, modelo = null;
   var persona = null, identificado = false;
   var cerrado = true, estadoBanco = "sin datos", ultimoLatido = 0, ultimoDibujo = 0;
 
@@ -94,6 +96,7 @@
       var p = texto.split(" ");
       turno.ocupado = p[0] === "TURNO";
       turno.mio = turno.ocupado && p[1] === huella(cid);
+      if (!turno.mio) enviado = null;  // el banco vuelve a sus ajustes iniciales al cerrar el turno
       turno.restante = turno.ocupado ? Number(p[2]) || 0 : 0;
       turno.desde = performance.now();
     } else if (tema === temas.estado) {
@@ -179,6 +182,28 @@
     ];
   }
 
+  function ajustesDelExperimento() {
+    var n = function (id) { return Number($(id).value); };
+    return { modo: $("r-modo").value, kp: n("r-kp"), ki: n("r-ki"), kd: n("r-kd"), ref: n("r-ref"),
+      freno: n("r-freno"), retardo: 1 };
+  }
+
+  // Cambiar los ajustes en mitad de una corrida deja sin sentido la comparación hasta el próximo INICIO.
+  function enviarExperimento() {
+    ordenesDelExperimento().forEach(enviar);
+    enviado = ajustesDelExperimento();
+    modelo = null;
+  }
+
+  function iniciarExperimento() {
+    muestras = []; corrida = [];
+    modelo = enviado && raiz.Comparar ? raiz.Comparar.crear(raiz.MODELOS, raiz.LabSim, enviado) : null;
+    enviar("INICIO");
+  }
+
+  function enPosicion() { return (modelo || enviado || ajustesDelExperimento()).modo === "POSICION"; }
+  function comparando() { return !!modelo && $("r-comparar").checked; }
+
   function restante() {
     return Math.max(0, turno.restante - (performance.now() - turno.desde) / 1000);
   }
@@ -220,14 +245,24 @@
     var col = function (a, i) { return a.map(function (x) { return x[i]; }); };
     var t1 = muestras.length ? muestras[muestras.length - 1][0] : VENTANA, t0 = Math.max(0, t1 - VENTANA);
     var ms = muestras.filter(function (m) { return m[0] >= t0; });
-    var ry = G.rango([col(ms, 1), col(ms, 2)], [0, 1]);
+    var sim = [];
+    if (comparando() && muestras.length) {
+      modelo.avanzar(t1);
+      sim = modelo.muestras.filter(function (m) { return m[0] >= t0 && m[0] <= t1; });
+    }
+    var ry = G.rango([col(ms, 1), col(ms, 2), col(sim, 1)], [0, 1]);
     var T = G.ejes(G.lienzo("r-tiempo"), t0, Math.max(t1, t0 + 1), ry[0], ry[1],
-      { etiquetaX: "tiempo del banco (s)", etiquetaY: "velocidad (V)" });
+      { etiquetaX: "tiempo del banco (s)", etiquetaY: enPosicion() ? "posición (V·s)" : "velocidad (V)" });
+    var items = [["referencia", "#6b7280"], ["medida del banco", "#1f6fd1"]];
     if (ms.length > 1) {
       G.trazar(T, col(ms, 0), col(ms, 1), "#6b7280");
       G.trazar(T, col(ms, 0), col(ms, 2), "#1f6fd1");
     }
-    G.leyenda(T, [["referencia", "#6b7280"], ["medida del banco", "#1f6fd1"]]);
+    if (sim.length > 1) {
+      G.trazar(T, col(sim, 0), col(sim, 1), "#16a34a", { guiones: [5, 3] });
+      items.push(["modelo de la tesis", "#16a34a"]);
+    }
+    G.leyenda(T, items);
     var ru = G.rango([col(ms, 3)], [0]);
     var TA = G.ejes(G.lienzo("r-accion"), t0, Math.max(t1, t0 + 1), ru[0], ru[1],
       { etiquetaX: "tiempo del banco (s)", etiquetaY: "u (V)" });
@@ -289,6 +324,17 @@
     $("r-metricas").textContent = textoMetricas(raiz.Practicas.metricas(corrida, RESOLUCION[$("r-medida").value]));
   }
 
+  function calcularDiferencia() {
+    var d = null, unidad = enPosicion() ? " V·s" : " V";
+    if (comparando() && corrida.length && modelo.avanzar(corrida[corrida.length - 1][0])) {
+      d = raiz.Comparar.diferencia(corrida, modelo, 1);
+    }
+    $("r-diferencia").textContent = !$("r-comparar").checked ? ""
+      : d ? "Diferencia con el modelo de la tesis desde el escalón: " + G.fmt(d.rms, 3) + unidad + " en promedio (RMS) y " +
+        G.fmt(d.max, 2) + unidad + " como máximo."
+      : modelo ? "" : "Para comparar, envía el experimento y pulsa INICIO.";
+  }
+
   function descargarCsv() {
     if (!corrida.length || !raiz.Practicas) return;
     var blob = new Blob([raiz.Practicas.csv(corrida)], { type: "text/csv;charset=utf-8" });
@@ -325,7 +371,7 @@
       enviar("ESTADO?");
     }
     if (ahora - ultimoDibujo > 200) { ultimoDibujo = ahora; dibujar(); actualizar(); }
-    if (ahora - ultimoMetricas >= 1000) { ultimoMetricas = ahora; calcularMetricas(); }
+    if (ahora - ultimoMetricas >= 1000) { ultimoMetricas = ahora; calcularMetricas(); calcularDiferencia(); }
     requestAnimationFrame(cuadro);
   }
 
@@ -335,7 +381,7 @@
     if (!nombre) {
       if (conectado()) desconectar();
       // Quien entre después en este navegador no ve la corrida anterior.
-      muestras = []; corrida = []; lineas = [];
+      muestras = []; corrida = []; lineas = []; enviado = modelo = null;
       $("r-serie").textContent = "";
       $("r-clave").value = "";
     }
@@ -388,8 +434,8 @@
     $("r-clave").addEventListener("keydown", function (e) { if (e.key === "Enter") conectar(); });
     $("r-pedir").addEventListener("click", function () { enviar("PEDIR"); });
     $("r-soltar").addEventListener("click", function () { enviar("PARO"); enviar("SOLTAR"); });
-    $("r-aplicar").addEventListener("click", function () { ordenesDelExperimento().forEach(enviar); });
-    $("r-inicio").addEventListener("click", function () { muestras = []; corrida = []; enviar("INICIO"); });
+    $("r-aplicar").addEventListener("click", enviarExperimento);
+    $("r-inicio").addEventListener("click", iniciarExperimento);
     $("r-paro").addEventListener("click", function () { enviar("PARO"); });
     $("r-ref").addEventListener("input", function () { $("r-ref-v").textContent = G.fmt(this.value, 1) + " V"; });
     $("r-ref-v").textContent = G.fmt($("r-ref").value, 1) + " V";
