@@ -15,7 +15,10 @@ Límites que aplica, para quedarse en la capa gratuita del broker:
 - 5 mensajes por segundo por cliente, 8 órdenes por mensaje, MUESTRA de 20 ms o más
   y REF de 6 V o menos;
 - publica cada 250 ms (4 mensajes por segundo; EMQX Serverless permite 10);
-- cuenta el tráfico del mes y para todo al pasar de 700 MB (``--limite-mb``).
+- cuenta el tráfico del mes y para todo al pasar de 700 MB (``--limite-mb``);
+- al terminar cada turno para el motor y vuelve a los ajustes iniciales.
+
+Termina con código 1 si el simulador se cae, para que systemd lo vuelva a arrancar.
 
 La contraseña se lee de la variable EMQX_CLAVE, nunca de la línea de órdenes ni
 de un archivo del repositorio.
@@ -32,6 +35,8 @@ from __future__ import annotations
 import argparse
 import os
 import queue
+import secrets
+import signal
 import subprocess
 import sys
 import threading
@@ -43,6 +48,8 @@ from labremoto import remoto
 RAIZ = Path(__file__).resolve().parents[1]
 PROGRAMA = RAIZ / "firmware" / ".pio" / "build" / "native" / "program"
 PERIODO_PUBLICACION_S = 0.25
+REPETIR_TURNO_S = 30.0
+GUARDAR_S = 5.0
 
 
 def mes_actual() -> str:
@@ -57,18 +64,27 @@ class Banco:
         self.base = f"lab/{args.banco}"
         self.turnos = remoto.Turnos()
         self.tasa = remoto.LimiteTasa()
+        # Las muestras gastan 4 mensajes por segundo; con estos dos topes el banco no
+        # pasa de 9, por debajo de los 10 por cliente que permite EMQX Serverless.
+        self.tasa_turno = remoto.LimiteTasa(tasa=2, rafaga=2)
+        self.tasa_ajenos = remoto.LimiteTasa(tasa=3, rafaga=3)
         self.presupuesto = remoto.Presupuesto(
             Path(args.archivo_trafico).expanduser(), limite=args.limite_mb * 1024 * 1024
         )
         self.salida: queue.Queue[str] = queue.Queue()
         self.respuestas: list[str] = []
-        self.cerrojo = threading.Lock()
+        self.cerrojo = threading.RLock()
+        self.conectado = False
         self.turno_publicado = ""
+        self.turno_hora = 0.0
+        self.estado_publicado = ""
+        self.guardado = 0.0
 
-    # MQTT
-    def publicar(self, tema: str, texto: str, retenido: bool = False) -> None:
+    # MQTT. Los avisos de turno y de estado salen siempre del ciclo, que los
+    # compara con lo último publicado; aquí solo se anota que hay que repetirlos.
+    def publicar(self, tema: str, texto: str, retenido: bool = False, qos: int = 0) -> None:
         datos = texto.encode("utf-8")
-        self.cliente.publish(tema, datos, qos=0, retain=retenido)
+        self.cliente.publish(tema, datos, qos=qos, retain=retenido)
         self.presupuesto.sumar(mes_actual(), len(datos) + len(tema))
 
     def al_conectar(self, cliente, _userdata, _flags, codigo, _props=None) -> None:
@@ -76,46 +92,56 @@ class Banco:
             print(f"el broker rechazó la conexión: {codigo}", file=sys.stderr)
             return
         cliente.subscribe(f"{self.base}/orden/+", qos=0)
-        estado = "sin_cuota" if self.presupuesto.agotado(mes_actual()) else "en_linea"
-        cliente.publish(f"{self.base}/estado", estado, qos=1, retain=True)
-        self.publicar_turno(forzar=True)
-        print(f"conectado; estado {estado}", file=sys.stderr)
+        with self.cerrojo:
+            self.turno_publicado = self.estado_publicado = ""
+            self.conectado = True
+
+    def al_desconectar(self, _cliente, _userdata, _flags, codigo, _props=None) -> None:
+        self.conectado = False
+        print(f"conexión cerrada: {codigo}", file=sys.stderr)
 
     def al_mensaje(self, _cliente, _userdata, msg) -> None:
         ahora = time.monotonic()
         cid = msg.topic.rsplit("/", 1)[-1]
         self.presupuesto.sumar(mes_actual(), len(msg.payload) + len(msg.topic))
-        if not self.tasa.permitir(cid, ahora):
-            return
         with self.cerrojo:
+            if not self.tasa.permitir(cid, ahora):
+                return
             for linea in remoto.separar(msg.payload):
                 self.atender(cid, linea, ahora)
 
     # Órdenes
     def atender(self, cid: str, linea: str, ahora: float) -> None:
+        # Va antes de mirar la orden: quien perdió el turno no deja su experimento andando.
+        if self.turnos.vencer(ahora):
+            self.restablecer()
         nombre = linea.split()[0].upper()
         if nombre == "PEDIR":
             if self.presupuesto.agotado(mes_actual()):
-                self.responder(cid, "ERR sin cuota este mes")
+                self.responder(cid, "ERR sin cuota este mes", ahora)
             elif self.turnos.pedir(cid, ahora):
-                self.responder(cid, "OK PEDIR")
+                self.responder(cid, "OK PEDIR", ahora)
             else:
-                self.responder(cid, "ERR turno ocupado")
-            self.publicar_turno()
+                self.responder(cid, "ERR turno ocupado", ahora)
             return
         if nombre == "SOLTAR":
             if self.turnos.soltar(cid):
-                self.escribir("PARO")
-                self.responder(cid, "OK SOLTAR")
-            self.publicar_turno()
+                self.restablecer()
+                self.responder(cid, "OK SOLTAR", ahora)
             return
         if not self.turnos.actividad(cid, ahora):
             return  # sin turno: no se responde, para no gastar tráfico
         motivo = remoto.revisar_orden(linea, simulado=True)
         if motivo:
-            self.responder(cid, f"ERR {motivo}")
+            self.responder(cid, f"ERR {motivo}", ahora)
             return
         self.escribir(linea)
+
+    def restablecer(self) -> None:
+        """Para el experimento y deja los ajustes iniciales para quien siga."""
+        for orden in remoto.ORDENES_INICIALES:
+            self.escribir(orden)
+        self.respuestas = []
 
     def escribir(self, linea: str) -> None:
         try:
@@ -124,18 +150,25 @@ class Banco:
         except (BrokenPipeError, ValueError):
             print("el simulador terminó", file=sys.stderr)
 
-    def responder(self, cid: str, texto: str) -> None:
+    def responder(self, cid: str, texto: str, ahora: float) -> None:
         if cid == self.turnos.titular:
             self.respuestas.append(texto)
-        else:
+        elif self.tasa_ajenos.permitir("", ahora):
             self.publicar(f"{self.base}/salida/{cid}", texto)
 
-    def publicar_turno(self, forzar: bool = False) -> None:
-        texto = self.turnos.mensaje(time.monotonic())
-        # Solo se republica al cambiar de titular, no cada segundo del contador.
+    def avisar(self, ahora: float) -> None:
+        """Publica el estado y el turno retenidos, solo cuando cambian."""
+        estado = "sin_cuota" if self.presupuesto.agotado(mes_actual()) else "en_linea"
+        if estado != self.estado_publicado:
+            self.estado_publicado = estado
+            self.publicar(f"{self.base}/estado", estado, retenido=True, qos=1)
+            print(f"conectado; estado {estado}", file=sys.stderr)
+        texto = self.turnos.mensaje(ahora)
         clave = texto.rsplit(" ", 1)[0]
-        if forzar or clave != self.turno_publicado:
-            self.turno_publicado = clave
+        # Durante un turno se repite cada 30 s, para que quien llegue vea el tiempo que queda.
+        vieja = self.turnos.titular and ahora - self.turno_hora >= REPETIR_TURNO_S
+        if (clave != self.turno_publicado or vieja) and self.tasa_turno.permitir("", ahora):
+            self.turno_publicado, self.turno_hora = clave, ahora
             self.publicar(f"{self.base}/turno", texto, retenido=True)
 
     # Ciclo
@@ -143,26 +176,32 @@ class Banco:
         for linea in self.programa.stdout:
             self.salida.put(linea.rstrip("\n"))
 
+    def paso(self, ahora: float) -> None:
+        with self.cerrojo:
+            if self.turnos.vencer(ahora):
+                self.restablecer()
+            if self.turnos.titular and self.presupuesto.agotado(mes_actual()):
+                self.turnos.titular = None
+                self.restablecer()
+            lineas, self.respuestas = self.respuestas, []
+            while not self.salida.empty():
+                lineas.append(self.salida.get_nowait())
+            if self.conectado:
+                self.avisar(ahora)
+                if self.turnos.titular and lineas:
+                    self.publicar(f"{self.base}/salida/{self.turnos.titular}", "\n".join(lineas))
+        if ahora - self.guardado >= GUARDAR_S:
+            self.guardado = ahora
+            self.presupuesto.guardar()
+
     def ciclo(self) -> None:
         while self.programa.poll() is None:
             time.sleep(PERIODO_PUBLICACION_S)
-            ahora = time.monotonic()
-            with self.cerrojo:
-                lineas = self.respuestas
-                self.respuestas = []
-                while not self.salida.empty():
-                    lineas.append(self.salida.get_nowait())
-                if self.turnos.vencer(ahora):
-                    self.escribir("PARO")
-                    self.publicar_turno()
-                if self.presupuesto.agotado(mes_actual()) and self.turnos.titular:
-                    self.escribir("PARO")
-                    self.turnos.titular = None
-                    self.publicar_turno()
-                    self.cliente.publish(f"{self.base}/estado", "sin_cuota", qos=1, retain=True)
-                titular = self.turnos.titular
-            if titular and lineas:
-                self.publicar(f"{self.base}/salida/{titular}", "\n".join(lineas))
+            self.paso(time.monotonic())
+
+
+def interrumpir(_senal, _marco) -> None:
+    raise KeyboardInterrupt
 
 
 def main() -> int:
@@ -194,31 +233,44 @@ def main() -> int:
         text=True,
         bufsize=1,
     )
+    # El sufijo aleatorio evita que otro cliente entre con el mismo client ID: el broker
+    # desconectaría al banco.
     cliente = mqtt.Client(
-        mqtt.CallbackAPIVersion.VERSION2, client_id=f"banco-{args.banco}", clean_session=True
+        mqtt.CallbackAPIVersion.VERSION2,
+        client_id=f"banco-{args.banco}-{secrets.token_hex(8)}",
+        clean_session=True,
     )
     cliente.username_pw_set(usuario, clave)
     cliente.tls_set(ca_certs=args.ca)
     cliente.will_set(f"lab/{args.banco}/estado", "desconectado", qos=1, retain=True)
     banco = Banco(args, cliente, programa)
     # La planta es el motor con freno (MODELO MOTOR), no la función de transferencia.
-    banco.escribir("MODELO MOTOR")
+    banco.restablecer()
     cliente.on_connect = banco.al_conectar
+    cliente.on_disconnect = banco.al_desconectar
     cliente.on_message = banco.al_mensaje
-    cliente.connect(args.host, args.puerto, keepalive=60)
+    # Con connect_async, loop_start también reintenta la primera conexión.
+    cliente.reconnect_delay_set(min_delay=1, max_delay=60)
+    cliente.connect_async(args.host, args.puerto, keepalive=60)
+    signal.signal(signal.SIGTERM, interrumpir)
     cliente.loop_start()
     threading.Thread(target=banco.leer_programa, daemon=True).start()
+    codigo = 1  # si el ciclo termina solo, el simulador se cayó
     try:
         banco.ciclo()
+        print(f"el simulador terminó con código {programa.returncode}", file=sys.stderr)
     except KeyboardInterrupt:
-        pass
+        codigo = 0
     finally:
         banco.escribir("PARO")
-        cliente.publish(f"lab/{args.banco}/estado", "desconectado", qos=1, retain=True)
-        cliente.loop_stop()
+        if cliente.is_connected():
+            aviso = cliente.publish(f"lab/{args.banco}/estado", "desconectado", qos=1, retain=True)
+            aviso.wait_for_publish(2)
         cliente.disconnect()
+        cliente.loop_stop()
         programa.terminate()
-    return 0
+        banco.presupuesto.guardar()
+    return codigo
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ y lo que usa el banco:
 |---|---|---|
 | Minutos de sesión | 1 millón al mes gratis | el banco conectado todo el mes son unos 44 640; cada estudiante suma los minutos de su turno |
 | Tráfico (entra y sale) | 1 GB al mes gratis | unos 19 MB por hora de experimento con muestras cada 20 ms; el banco para al estimar 700 MB |
-| Publicaciones por cliente | 10 por segundo | la página manda como mucho 4; el banco publica 4 (una cada 250 ms) |
+| Publicaciones por cliente | 10 por segundo | la página manda como mucho 4; el banco publica 4 con muestras (una cada 250 ms) y, contando avisos y respuestas, no pasa de 9 |
 | Conexiones | 1000 a la vez | un banco y los estudiantes conectados |
 | Suscripciones por cliente | 10 | la página usa 3 y el banco 1 |
 | Acceso anónimo | no se permite | usuario y contraseña para el banco y para los estudiantes |
@@ -35,8 +35,10 @@ Además, el banco aplica sus propias reglas
 
 - un estudiante a la vez, turnos de 10 minutos que se sueltan tras 60 s sin órdenes;
 - 5 mensajes por segundo por cliente y 8 órdenes por mensaje; lo demás se descarta;
-- solo las órdenes del experimento (`PLANTA` no se acepta); `REF` hasta 6 V y
-  `MUESTRA` de 20 ms o más;
+- solo las órdenes del experimento (`PLANTA` no se acepta), con un rango para cada
+  número: `REF` hasta 6 V, `MUESTRA` de 20 ms a 1 s y los demás en `RANGOS`;
+- al terminar un turno para el motor y vuelve a los ajustes iniciales, para que el
+  estudiante siguiente no herede los del anterior;
 - cuenta el tráfico del mes en `~/.labremoto/trafico.json` y, al pasar de 700 MB,
   hace `PARO`, suelta el turno y publica `sin_cuota`, antes de que EMQX detenga el
   despliegue.
@@ -51,8 +53,10 @@ detiene tras 30 días seguidos sin clientes conectados.
 2. Deja **Spend Limit** en `0`, que es el valor por defecto: así solo usa la cuota
    gratuita. Ponle de nombre `labremoto`, revisa el resumen, acepta los términos y
    pulsa **Deploy**. Espera a que el estado diga **Running**.
-3. En **Overview** copia la dirección del servidor y descarga el certificado de la
-   CA. Los puertos son `8883` (MQTT con TLS) y `8084` (WebSocket con TLS).
+3. En **Overview** copia la dirección del servidor. Los puertos son `8883` (MQTT con
+   TLS) y `8084` (WebSocket con TLS). El certificado lo firma una autoridad pública
+   (DigiCert, comprobado el 20 de diciembre de 2026), así que el banco lo valida con
+   los certificados del sistema. La opción `--ca` queda para un broker propio.
 4. En **Access Control**, **Client Authentication**, crea dos usuarios:
    - `banco1`, con una contraseña larga que solo conocerá el banco;
    - `estudiante`, con la clave que se da en clase.
@@ -71,7 +75,8 @@ detiene tras 30 días seguidos sin clientes conectados.
    | `estudiante` | `lab/banco1/estado` | Subscribe | Allow |
 
    Después, en la pestaña **All Users**, una regla con tema `#`, acción
-   **Publish & Subscribe** y permiso **Deny**, para que todo lo demás quede negado.
+   **Publish & Subscribe** y permiso **Deny**. EMQX permite por defecto lo que no
+   tiene regla, y esta última niega todo lo demás.
    Con `${clientid}` cada navegador solo puede mandar órdenes y leer muestras con su
    propio client ID.
 6. En **Deployment Settings**, **Billing Method**, confirma que el tope de gasto
@@ -91,7 +96,7 @@ g++ -O2 -std=gnu++17 -Ifirmware/lib/labcore/src firmware/src/main_pc.cpp \
     firmware/lib/labcore/src/*.cpp -o banco-pc
 export EMQX_USUARIO=banco1
 read -s EMQX_CLAVE && export EMQX_CLAVE
-python3 scripts/banco_virtual.py --host <servidor> --ca <certificado> --banco banco1 --programa ./banco-pc
+python3 scripts/banco_virtual.py --host <servidor> --banco banco1 --programa ./banco-pc
 ```
 
 Luego abre la página, pestaña *Motor con freno remoto*, conecta con el usuario
@@ -112,8 +117,7 @@ con la VM prendida todo el tiempo. Detenida no cobra IP.
    `labremoto-banco`, región `us-central1`, serie E2, tipo `e2-micro`, disco de
    arranque Debian 12 estándar de 10 GB. No hace falta abrir puertos en el firewall:
    la VM solo sale hacia EMQX.
-3. Entra por **SSH** desde la consola y prepara la VM. Mientras el pull request no
-   esté fusionado, cambia `-b main` por `-b remoto-emqx`:
+3. Entra por **SSH** desde la consola y prepara la VM:
 
    ```bash
    sudo apt-get update && sudo apt-get install -y git g++ python3-venv
@@ -125,9 +129,8 @@ con la VM prendida todo el tiempo. Detenida no cobra IP.
        firmware/lib/labcore/src/*.cpp -o banco-pc
    sudo chown -R labremoto /opt/labremoto-control
    ```
-4. Sube el certificado de la CA de EMQX a `/etc/labremoto/emqx-ca.pem` y crea
-   `/etc/labremoto/banco.env` con `EMQX_HOST`, `EMQX_USUARIO` y `EMQX_CLAVE`, con
-   permisos `600` (`sudo chmod 600 /etc/labremoto/banco.env`).
+4. Crea `/etc/labremoto/banco.env` con `EMQX_HOST`, `EMQX_USUARIO` y `EMQX_CLAVE`,
+   con permisos `600` (`sudo chmod 600 /etc/labremoto/banco.env`).
 5. Instala el servicio y arráncalo:
 
    ```bash
@@ -136,6 +139,9 @@ con la VM prendida todo el tiempo. Detenida no cobra IP.
    sudo systemctl enable --now labremoto-banco
    journalctl -u labremoto-banco -f   # debe decir "conectado; estado en_linea"
    ```
+
+   Si el simulador se cae, el banco termina con código 1 y systemd lo arranca de
+   nuevo a los 30 s.
 
 Si prefieres no pagar la IP, detén la VM fuera de las semanas de laboratorio desde
 **Instancias de VM**, **Detener**, y vuelve a iniciarla cuando la necesites: el

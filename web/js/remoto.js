@@ -18,12 +18,13 @@
   var LINEAS_POR_MENSAJE = 8;  // el banco descarta las que pasen de 8
   var COLA_MAX = 24;
   var LATIDO_MS = 20000;       // el banco suelta el turno tras 60 s sin órdenes
+  var ESTADOS = { en_linea: "en línea", sin_cuota: "sin cuota este mes", desconectado: "apagado" };
   var VENTANA = 10;            // segundos en la gráfica
 
   var cliente = null, cid = "", temas = null, visible = false;
   var cola = [], muestras = [], lineas = [];
   var turno = { mio: false, ocupado: false, restante: 0, desde: 0 };
-  var estadoBanco = "sin datos", ultimoLatido = 0, ultimoDibujo = 0;
+  var cerrado = true, estadoBanco = "sin datos", ultimoLatido = 0, ultimoDibujo = 0;
 
   // FNV-1a de 32 bits, la misma de remoto.huella() en Python.
   function huella(s) {
@@ -47,6 +48,7 @@
     $("r-serie").textContent = lineas.slice(-14).join("\n");
   }
 
+  function conectando() { return !!(cliente && !cliente.connected && !cerrado); }
   function conectado() { return !!(cliente && cliente.connected); }
 
   function enviar(orden) {
@@ -91,6 +93,7 @@
   }
 
   function conectar() {
+    if (conectando()) return;
     if (!raiz.mqtt) { registrar("Falta web/vendor/mqtt.min.js."); return; }
     var url = $("r-url").value.trim(), banco = $("r-banco").value.trim() || "banco1";
     if (url.indexOf("wss://") !== 0) { registrar("La dirección del broker empieza por wss://"); return; }
@@ -99,6 +102,8 @@
     var base = "lab/" + banco;
     temas = { orden: base + "/orden/" + cid, salida: base + "/salida/" + cid,
               turno: base + "/turno", estado: base + "/estado" };
+    estadoBanco = "sin datos";
+    cerrado = false;
     cliente = raiz.mqtt.connect(url, {
       clientId: cid, username: $("r-usuario").value.trim(), password: $("r-clave").value,
       clean: true, keepalive: 60, connectTimeout: 10000, reconnectPeriod: 0, protocolVersion: 4
@@ -114,6 +119,7 @@
     cliente.on("error", function (e) { registrar("Error: " + (e && e.message ? e.message : e)); });
     cliente.on("close", function () {
       registrar("Desconectado.");
+      cerrado = true;
       cola = []; turno = { mio: false, ocupado: false, restante: 0, desde: 0 };
       actualizar();
     });
@@ -145,13 +151,15 @@
 
   function actualizar() {
     var c = conectado();
-    $("r-conectar").textContent = c ? "Desconectar" : "Conectar";
+    $("r-conectar").textContent = c ? "Desconectar" : conectando() ? "Conectando..." : "Conectar";
+    $("r-conectar").disabled = conectando();
     var s = Math.round(restante());
-    $("r-estado").textContent = !c ? "sin conexión" : "banco " + estadoBanco;
+    $("r-estado").textContent = !c ? "sin conexión" : "banco " + (ESTADOS[estadoBanco] || estadoBanco);
     $("r-turno").textContent = !c ? "" : turno.mio
       ? "Tienes el turno, quedan " + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2)
+      : estadoBanco !== "en_linea" ? ""
       : turno.ocupado ? "Otro estudiante tiene el turno" : "El banco está libre";
-    $("r-pedir").disabled = !c || turno.mio || turno.ocupado;
+    $("r-pedir").disabled = !c || turno.mio || turno.ocupado || estadoBanco !== "en_linea";
     $("r-soltar").disabled = !c || !turno.mio;
     ["r-aplicar", "r-inicio", "r-paro"].forEach(function (id) { $(id).disabled = !c || !turno.mio; });
   }

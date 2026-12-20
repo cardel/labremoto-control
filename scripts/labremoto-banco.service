@@ -13,7 +13,7 @@ Wants=network-online.target
 User=labremoto
 WorkingDirectory=/opt/labremoto-control
 EnvironmentFile=/etc/labremoto/banco.env
-ExecStart=/opt/labremoto-control/.venv/bin/python scripts/banco_virtual.py --host ${EMQX_HOST} --ca /etc/labremoto/emqx-ca.pem --banco banco1 --programa /opt/labremoto-control/banco-pc
+ExecStart=/opt/labremoto-control/.venv/bin/python scripts/banco_virtual.py --host ${EMQX_HOST} --banco banco1 --programa /opt/labremoto-control/banco-pc
 Restart=on-failure
 RestartSec=30
 

@@ -1,6 +1,7 @@
 """Reglas del banco remoto: turnos, órdenes, tasa y tráfico (src/labremoto/remoto.py)."""
 
 import re
+import threading
 from pathlib import Path
 
 import pytest
@@ -56,6 +57,14 @@ def test_turno_vence_por_tiempo_y_por_inactividad():
         ("DIST 5", False, False),
         ("INICIO", False, True),
         ("ESTADO?", False, True),
+        ("REF nan", False, False),
+        ("MUESTRA nan", False, False),
+        ("MUESTRA inf", False, False),
+        ("PID 0.03 nan 0", False, False),
+        ("PID 0.03 0.25", False, False),
+        ("KP 1e300", False, False),
+        ("RETARDO -1", False, False),
+        ("DIST 11", True, False),
     ],
 )
 def test_ordenes_permitidas(linea, simulado, ok):
@@ -79,6 +88,43 @@ def test_presupuesto_del_mes(tmp_path):
     p.sumar("2027-01", 50)
     assert p.agotado("2027-01")
     assert not p.agotado("2027-02")
+
+
+def test_presupuesto_sobrevive_al_reinicio(tmp_path):
+    ruta = tmp_path / "datos" / "trafico.json"
+    p = remoto.Presupuesto(ruta, factor=1.0)
+    p.sumar("2027-01", 300)
+    p.guardar()
+    assert remoto.Presupuesto(ruta).usado("2027-01") == 300
+    assert [x.name for x in ruta.parent.iterdir()] == ["trafico.json"]
+
+
+@pytest.mark.parametrize("texto", ["", '{"2027-01": 3', "[]", '{"2027-01": null}'])
+def test_presupuesto_ilegible_no_cuenta_desde_cero(tmp_path, texto):
+    ruta = tmp_path / "trafico.json"
+    ruta.write_text(texto)
+    with pytest.raises(ValueError):
+        remoto.Presupuesto(ruta)
+
+
+def test_presupuesto_desde_varios_hilos(tmp_path):
+    p = remoto.Presupuesto(tmp_path / "t.json", factor=1.0)
+    hilos = [
+        threading.Thread(target=lambda: [p.sumar("m", 1) for _ in range(5000)]) for _ in range(4)
+    ]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        p.guardar()
+        h.join()
+    assert p.usado("m") == 20000
+
+
+def test_limite_de_tasa_olvida_clientes_viejos():
+    lim = remoto.LimiteTasa()
+    for k in range(5000):
+        lim.permitir(str(k), k * 0.01)
+    assert len(lim.cubetas) <= remoto.MAX_CUBETAS + 1
 
 
 def test_separar_lineas_con_tope():
