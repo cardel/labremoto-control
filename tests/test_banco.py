@@ -1,6 +1,7 @@
 """El banco virtual sin red: cliente MQTT y simulador de mentira (scripts/banco_virtual.py)."""
 
 import argparse
+import http.client
 import importlib.util
 import io
 from pathlib import Path
@@ -166,19 +167,41 @@ def test_con_cuenta_hay_turno_y_queda_anotado(con_cuentas, reloj):
 
 
 def test_el_tope_diario_es_por_persona_y_no_por_pestana(con_cuentas, reloj):
-    for k in range(6):
+    for k in range(3):
         mandar(con_cuentas, f"p{k}", "ENTRAR ana")
         mandar(con_cuentas, f"p{k}", "PEDIR")
         assert con_cuentas.turnos.titular == f"p{k}"
         for _ in range(12):
             reloj.t += 50
             mandar(con_cuentas, f"p{k}", "ESTADO?")
+        reloj.t += identidad.ESPERA_TURNOS_S
     mandar(con_cuentas, "otra", "ENTRAR ana")
     mandar(con_cuentas, "otra", "PEDIR")
     assert con_cuentas.turnos.titular is None
     mandar(con_cuentas, "b", "ENTRAR beto")
     mandar(con_cuentas, "b", "PEDIR")
     assert con_cuentas.turnos.titular == "b"
+
+
+def test_otra_pestana_no_se_salta_la_espera(con_cuentas, reloj):
+    mandar(con_cuentas, "a", "ENTRAR ana")
+    mandar(con_cuentas, "a", "PEDIR")
+    mandar(con_cuentas, "a", "SOLTAR")
+    reloj.t += 2
+    mandar(con_cuentas, "b", "ENTRAR ana")
+    mandar(con_cuentas, "b", "PEDIR")
+    assert con_cuentas.turnos.titular is None
+
+
+def test_el_turno_no_pasa_de_lo_que_queda_del_dia(con_cuentas, reloj):
+    con_cuentas.cupo.sumar("ana", bv.dia_actual(), identidad.CUPO_DIARIO_S - 90)
+    mandar(con_cuentas, "a", "ENTRAR ana")
+    mandar(con_cuentas, "a", "PEDIR")
+    assert con_cuentas.turnos.restante(reloj.t) == pytest.approx(90)
+    mandar(con_cuentas, "a", "SOLTAR")
+    mandar(con_cuentas, "b", "ENTRAR beto")
+    mandar(con_cuentas, "b", "PEDIR")
+    assert con_cuentas.turnos.restante(reloj.t) == remoto.DURACION_TURNO_S
 
 
 def test_permiso_vencido_no_da_turno(con_cuentas, reloj, monkeypatch):
@@ -197,3 +220,40 @@ def test_claves_de_google_caidas_no_tumban_el_banco(con_cuentas, reloj):
     mandar(con_cuentas, "a", "ENTRAR ana")
     mandar(con_cuentas, "a", "PEDIR")
     assert con_cuentas.turnos.titular is None
+
+
+def test_una_descarga_cortada_no_mata_el_hilo_de_red(con_cuentas, reloj):
+    def cortado(_permiso):
+        raise http.client.IncompleteRead(b"")
+
+    con_cuentas.verificador.revisar = cortado
+    mandar(con_cuentas, "a", "ENTRAR ana")
+    assert con_cuentas.cliente.de("lab/b/salida/a") == ["ERR no se pudo comprobar tu cuenta"]
+
+
+def test_disco_lleno_no_tumba_el_cierre_del_turno(con_cuentas, reloj, monkeypatch):
+    def lleno(*_):
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr(identidad, "anotar_turno", lleno)
+    mandar(con_cuentas, "a", "ENTRAR ana")
+    mandar(con_cuentas, "a", "PEDIR")
+    mandar(con_cuentas, "a", "SOLTAR")
+    assert con_cuentas.turnos.titular is None and "PARO" in escrito(con_cuentas)
+
+
+def test_una_cuenta_no_llena_la_lista_de_personas(con_cuentas, reloj):
+    for k in range(bv.MAX_PERSONAS + 10):
+        mandar(con_cuentas, f"p{k}", "ENTRAR ana")
+        reloj.t += 1
+    assert len(con_cuentas.personas) == bv.PESTANAS_POR_PERSONA
+    mandar(con_cuentas, "b", "ENTRAR beto")
+    mandar(con_cuentas, "b", "PEDIR")
+    assert con_cuentas.turnos.titular == "b"
+
+
+def test_sin_cuenta_no_se_tapan_las_respuestas_de_los_demas(con_cuentas, reloj):
+    for k in range(20):
+        mandar(con_cuentas, f"x{k}", "PEDIR")
+    mandar(con_cuentas, "a", "ENTRAR ana")
+    assert con_cuentas.cliente.de("lab/b/salida/a") == ["OK ENTRAR"]

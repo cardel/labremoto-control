@@ -17,8 +17,9 @@ Límites que aplica, para quedarse en la capa gratuita del broker:
 - publica cada 250 ms (4 mensajes por segundo; EMQX Serverless permite 10);
 - cuenta el tráfico del mes y para todo al pasar de 700 MB (``--limite-mb``);
 - al terminar cada turno para el motor y vuelve a los ajustes iniciales;
-- solo da turno a quien entró con Google o GitHub (``ENTRAR <permiso>``), con un máximo
-  de 60 minutos al día por persona, y anota cada turno en ``--archivo-turnos``.
+- solo da turno a quien entró con su cuenta (``ENTRAR <permiso>``), con 30 minutos al día
+  por persona (``--minutos-persona``), 6 horas al día entre todos (``--horas-dia``) y 2
+  minutos de espera entre turnos, y anota cada turno en ``--archivo-turnos``.
   Las reglas están en src/labremoto/identidad.py; ``--sin-identidad`` es para probar.
 
 Termina con código 1 si el simulador se cae, para que systemd lo vuelva a arrancar.
@@ -55,6 +56,7 @@ PERIODO_PUBLICACION_S = 0.25
 REPETIR_TURNO_S = 30.0
 GUARDAR_S = 5.0
 MAX_PERSONAS = 500
+PESTANAS_POR_PERSONA = 3
 
 
 def proyecto_de_la_pagina() -> str | None:
@@ -90,7 +92,9 @@ class Banco:
         # Las muestras gastan 4 mensajes por segundo; con estos dos topes el banco no
         # pasa de 9, por debajo de los 10 por cliente que permite EMQX Serverless.
         self.tasa_turno = remoto.LimiteTasa(tasa=2, rafaga=2)
-        self.tasa_ajenos = remoto.LimiteTasa(tasa=3, rafaga=3)
+        # Quien no ha entrado tiene su propio tope: no puede gastar las respuestas de los demás.
+        self.tasa_ajenos = remoto.LimiteTasa(tasa=2, rafaga=2)
+        self.tasa_anonimos = remoto.LimiteTasa(tasa=1, rafaga=1)
         self.presupuesto = remoto.Presupuesto(
             Path(args.archivo_trafico).expanduser(), limite=args.limite_mb * 1024 * 1024
         )
@@ -147,12 +151,20 @@ class Banco:
             return None
         try:
             return self.verificador.revisar(permiso)
-        except (OSError, ValueError) as e:
-            print(f"no se pudieron leer las claves de identidad: {e}", file=sys.stderr)
+        except Exception as e:
+            # Corre en el hilo de red de paho: una excepción sin atrapar lo mata y el banco
+            # sigue en línea sin oír a nadie. Una descarga cortada, por ejemplo, lanza
+            # http.client.IncompleteRead, que no es OSError.
+            print(f"no se pudo comprobar el permiso: {type(e).__name__}: {e}", file=sys.stderr)
             return None
 
     def entrar(self, cid: str, persona: identidad.Persona | None, ahora: float) -> None:
         self.personas = {c: p for c, p in self.personas.items() if p.vence > time.time()}
+        if persona:
+            # Una cuenta ocupa pocos lugares: si abre más pestañas, sale la más vieja.
+            propias = [c for c, p in self.personas.items() if p.uid == persona.uid and c != cid]
+            for c in propias[: max(0, len(propias) - PESTANAS_POR_PERSONA + 1)]:
+                del self.personas[c]
         if persona is None or len(self.personas) >= MAX_PERSONAS:
             self.responder(cid, "ERR no se pudo comprobar tu cuenta", ahora)
             return
@@ -167,9 +179,7 @@ class Banco:
         persona = self.personas.get(cid)
         if persona is None or persona.vence <= time.time():
             return "falta entrar con tu cuenta"
-        if self.cupo.agotado(persona.uid, dia_actual()):
-            return f"ya usaste tus {self.cupo.limite_s / 60:.0f} minutos de hoy"
-        return None
+        return self.cupo.motivo(persona.uid, dia_actual(), time.monotonic())
 
     # Órdenes
     def atender(self, cid: str, linea: str, ahora: float) -> None:
@@ -184,7 +194,12 @@ class Banco:
                 self.responder(cid, f"ERR {motivo}", ahora)
             elif self.turnos.pedir(cid, ahora):
                 if nuevo:
-                    self.persona_turno = self.personas.get(cid)
+                    self.persona_turno = persona = self.personas.get(cid)
+                    # El turno no pasa de lo que le queda a la persona en el día.
+                    self.turnos.duracion_s = remoto.DURACION_TURNO_S
+                    if persona:
+                        queda = self.cupo.restante(persona.uid, dia_actual())
+                        self.turnos.duracion_s = min(remoto.DURACION_TURNO_S, queda)
                     self.hora_turno = time.strftime("%Y-%m-%d %H:%M:%S")
                 self.responder(cid, "OK PEDIR", ahora)
             else:
@@ -208,9 +223,12 @@ class Banco:
         if self.persona_turno:
             persona, self.persona_turno = self.persona_turno, None
             usado = min(time.monotonic() - self.turnos.inicio, self.turnos.duracion_s)
-            self.cupo.sumar(persona.uid, dia_actual(), usado)
+            self.cupo.sumar(persona.uid, dia_actual(), usado, time.monotonic())
             archivo = Path(self.args.archivo_turnos).expanduser()
-            identidad.anotar_turno(archivo, self.hora_turno, usado, persona)
+            try:
+                identidad.anotar_turno(archivo, self.hora_turno, usado, persona)
+            except OSError as e:
+                print(f"no se pudo anotar el turno: {e}", file=sys.stderr)
         for orden in remoto.ORDENES_INICIALES:
             self.escribir(orden)
         self.respuestas = []
@@ -225,7 +243,10 @@ class Banco:
     def responder(self, cid: str, texto: str, ahora: float) -> None:
         if cid == self.turnos.titular:
             self.respuestas.append(texto)
-        elif self.tasa_ajenos.permitir("", ahora):
+            return
+        conocido = self.verificador is None or cid in self.personas
+        tasa = self.tasa_ajenos if conocido else self.tasa_anonimos
+        if tasa.permitir("", ahora):
             self.publicar(f"{self.base}/salida/{cid}", texto)
 
     def avisar(self, ahora: float) -> None:
@@ -292,6 +313,8 @@ def main() -> int:
     ap.add_argument(
         "--sin-identidad", action="store_true", help="da turno sin cuenta; solo para probar"
     )
+    ap.add_argument("--minutos-persona", type=float, default=identidad.CUPO_DIARIO_S / 60)
+    ap.add_argument("--horas-dia", type=float, default=identidad.CUPO_TOTAL_S / 3600)
     args = ap.parse_args()
 
     if not args.proyecto and not args.sin_identidad:
@@ -327,6 +350,9 @@ def main() -> int:
     cliente.will_set(f"lab/{args.banco}/estado", "desconectado", qos=1, retain=True)
     verificador = None if args.sin_identidad else identidad.Verificador(args.proyecto)
     banco = Banco(args, cliente, programa, verificador)
+    banco.cupo.limite_s = args.minutos_persona * 60
+    banco.cupo.total_s = args.horas_dia * 3600
+    banco.cupo.leer(Path(args.archivo_turnos).expanduser(), dia_actual())
     # La planta es el motor con freno (MODELO MOTOR), no la función de transferencia.
     banco.restablecer()
     cliente.on_connect = banco.al_conectar

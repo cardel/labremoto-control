@@ -110,13 +110,39 @@ def test_claves_desconocidas_no_descargan_en_cada_intento():
     assert len(descargas) == 2
 
 
-def test_cupo_por_dia():
-    c = identidad.Cupo(limite_s=100)
-    c.sumar("a", "lunes", 99)
-    assert not c.agotado("a", "lunes")
-    c.sumar("a", "lunes", 1)
-    assert c.agotado("a", "lunes") and not c.agotado("b", "lunes")
-    assert not c.agotado("a", "martes")
+def test_cupo_por_persona_entre_todos_y_por_dia():
+    c = identidad.Cupo(limite_s=100, total_s=250, espera_s=0)
+    c.sumar("a", "lunes", 60)
+    assert c.motivo("a", "lunes", 0) is None and c.restante("a", "lunes") == 40
+    c.sumar("a", "lunes", 40)
+    assert "ya usaste" in c.motivo("a", "lunes", 0)
+    assert c.motivo("b", "lunes", 0) is None
+    c.sumar("b", "lunes", 100)
+    assert c.restante("c", "lunes") == 50
+    c.sumar("c", "lunes", 50)
+    assert "el banco ya completó" in c.motivo("d", "lunes", 0)
+    assert c.motivo("a", "martes", 0) is None
+
+
+def test_espera_entre_turnos():
+    c = identidad.Cupo(espera_s=120)
+    c.sumar("a", "lunes", 10, ahora=1000)
+    assert c.motivo("a", "lunes", 1050) == "espera 70 s para pedir otro turno"
+    assert c.motivo("b", "lunes", 1050) is None and c.motivo("a", "lunes", 1120) is None
+
+
+def test_el_cupo_sobrevive_a_un_reinicio(tmp_path):
+    ruta = tmp_path / "turnos.csv"
+    c = identidad.Cupo()
+    c.leer(ruta, "2027-01-02")
+    assert c.usado == {}
+    for uid, dia in (("-u", "2027-01-01"), ("-u", "2027-01-02"), ("-u", "2027-01-02")):
+        p = identidad.Persona(uid, "U", "", "google.com", 0)
+        identidad.anotar_turno(ruta, f"{dia} 08:00:00", 300, p)
+    with ruta.open("a") as f:
+        f.write("2027-01-02 09:00:00,danada\n")
+    c.leer(ruta, "2027-01-02")
+    assert c.usado == {"-u": 600}
 
 
 def test_registro_de_turnos(tmp_path):

@@ -8,7 +8,8 @@
 // Para respetar los límites del broker la página manda como mucho 4 mensajes
 // por segundo, junta varias órdenes en un mensaje, no se reconecta sola y no
 // guarda la clave del curso: el estudiante la escribe cada vez. El banco solo da
-// turno a quien entró con Google o GitHub (web/js/ingreso.js).
+// turno a quien entró con su cuenta (web/js/ingreso.js). La dirección del broker, el
+// usuario y el banco salen de web/remoto.config.js y no se muestran.
 (function (raiz) {
   "use strict";
   var G = raiz.Graficas;
@@ -118,28 +119,31 @@
   function conectar() {
     if (conectando()) return;
     if (!raiz.mqtt) { registrar("Falta web/vendor/mqtt.min.js."); return; }
-    var url = $("r-url").value.trim(), banco = $("r-banco").value.trim() || "banco1";
-    if (url.indexOf("wss://") !== 0) { registrar("La dirección del broker empieza por wss://"); return; }
-    try { localStorage.setItem("remoto.url", url); localStorage.setItem("remoto.banco", banco); } catch (e) { /* sin almacenamiento */ }
+    if (!$("r-clave").value) { $("r-aviso").textContent = "Escribe la clave del curso."; return; }
+    $("r-aviso").textContent = "";
     cid = idAleatorio();
-    var base = "lab/" + banco;
+    var base = "lab/" + (CONFIG.banco || "banco1");
     temas = { orden: base + "/orden/" + cid, salida: base + "/salida/" + cid,
               turno: base + "/turno", estado: base + "/estado" };
     estadoBanco = "sin datos";
     cerrado = false;
-    cliente = raiz.mqtt.connect(url, {
-      clientId: cid, username: $("r-usuario").value.trim(), password: $("r-clave").value,
+    cliente = raiz.mqtt.connect(CONFIG.url, {
+      clientId: cid, username: CONFIG.usuario, password: $("r-clave").value,
       clean: true, keepalive: 60, connectTimeout: 10000, reconnectPeriod: 0, protocolVersion: 4
     });
     $("r-clave").value = "";
-    registrar("Conectando como " + cid + "...");
+    registrar("Conectando...");
     cliente.on("connect", function () {
       cliente.subscribe([temas.salida, temas.turno, temas.estado], { qos: 0 }, identificarse);
       registrar("Conectado.");
       actualizar();
     });
     cliente.on("message", alMensaje);
-    cliente.on("error", function (e) { registrar("Error: " + (e && e.message ? e.message : e)); });
+    cliente.on("error", function (e) {
+      // 4 y 5 son los códigos de MQTT 3.1.1 para usuario o clave errados y para falta de permiso.
+      $("r-aviso").textContent = e && (e.code === 4 || e.code === 5)
+        ? "La clave del curso no es correcta." : "No se pudo conectar con el banco. Intenta de nuevo.";
+    });
     cliente.on("close", function () {
       registrar("Desconectado.");
       cerrado = true;
@@ -173,10 +177,26 @@
     return Math.max(0, turno.restante - (performance.now() - turno.desde) / 1000);
   }
 
+  function ingresado() { return !CONFIG.firebase || !!persona; }
+
+  // Primero la cuenta, después la clave del curso y, ya conectado, el experimento.
+  function mostrarPasos(c) {
+    var dentro = ingresado();
+    $("r-ingreso").hidden = dentro;
+    $("r-cuenta").hidden = !persona;
+    $("r-sesion").hidden = !dentro;
+    $("r-conexion").hidden = !dentro || c;
+    $("r-mesa").hidden = !dentro || !c;
+    $("r-resultados").hidden = !dentro;
+    $("r-mensajes").hidden = !dentro;
+    $("r-guia").hidden = !dentro || !practicaActual();
+  }
+
   function actualizar() {
     var c = conectado();
+    mostrarPasos(c);
     $("r-conectar").textContent = c ? "Desconectar" : conectando() ? "Conectando..." : "Conectar";
-    $("r-conectar").disabled = conectando() || (!c && !!CONFIG.firebase && !persona);
+    $("r-conectar").disabled = conectando() || !ingresado();
     var s = Math.round(restante());
     $("r-estado").textContent = !c ? "sin conexión" : "banco " + (ESTADOS[estadoBanco] || estadoBanco);
     $("r-turno").textContent = !c ? "" : turno.mio
@@ -190,6 +210,7 @@
   }
 
   function dibujar() {
+    if ($("r-resultados").hidden) return;
     var col = function (a, i) { return a.map(function (x) { return x[i]; }); };
     var t1 = muestras.length ? muestras[muestras.length - 1][0] : VENTANA, t0 = Math.max(0, t1 - VENTANA);
     var ms = muestras.filter(function (m) { return m[0] >= t0; });
@@ -304,21 +325,38 @@
 
   function alCambiarCuenta(nombre) {
     persona = nombre;
-    $("r-ingreso").hidden = !!nombre;
-    $("r-cuenta").hidden = !nombre;
     $("r-persona").textContent = nombre || "";
-    if (!nombre && conectado()) desconectar();
+    if (!nombre) {
+      if (conectado()) desconectar();
+      // Quien entre después en este navegador no ve la corrida anterior.
+      muestras = []; corrida = []; lineas = [];
+      $("r-serie").textContent = "";
+      $("r-clave").value = "";
+    }
     actualizar();
   }
 
   function prepararIngreso() {
-    if (!CONFIG.firebase) { $("r-ingreso").hidden = true; return; }
+    if (!CONFIG.firebase) return;
     raiz.Ingreso.abrir(CONFIG.firebase, alCambiarCuenta).then(permitirIngreso)
       .catch(function (e) { $("r-ingreso-aviso").textContent = raiz.Ingreso.mensaje(e); });
   }
 
+  function crearBotonesDeIngreso() {
+    if (!CONFIG.firebase) return;
+    (CONFIG.servicios || ["google"]).forEach(function (s) {
+      var b = document.createElement("button");
+      b.id = "r-" + s;
+      b.type = "button";
+      b.disabled = true;
+      b.textContent = "Entrar con " + raiz.Ingreso.SERVICIOS[s].nombre;
+      b.addEventListener("click", function () { entrar(s); });
+      $("r-servicios").appendChild(b);
+    });
+  }
+
   function permitirIngreso() {
-    ["r-google", "r-github"].forEach(function (id) { $(id).disabled = !$("r-acepto").checked; });
+    Array.prototype.forEach.call($("r-servicios").children, function (b) { b.disabled = !$("r-acepto").checked; });
   }
 
   function entrar(servicio) {
@@ -327,16 +365,12 @@
   }
 
   function iniciar() {
-    $("r-usuario").value = CONFIG.usuario || "";
+    crearBotonesDeIngreso();
     $("r-acepto").addEventListener("change", permitirIngreso);
-    $("r-google").addEventListener("click", function () { entrar("google"); });
-    $("r-github").addEventListener("click", function () { entrar("github"); });
     $("r-salir").addEventListener("click", function () { raiz.Ingreso.salir(); });
-    var guardado = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
-    $("r-url").value = guardado("remoto.url") || CONFIG.url || "";
-    $("r-banco").value = guardado("remoto.banco") || CONFIG.banco || "banco1";
     if (!raiz.mqtt) $("r-aviso").textContent = "Falta web/vendor/mqtt.min.js.";
     $("r-conectar").addEventListener("click", function () { if (conectado()) desconectar(); else conectar(); });
+    $("r-clave").addEventListener("keydown", function (e) { if (e.key === "Enter") conectar(); });
     $("r-pedir").addEventListener("click", function () { enviar("PEDIR"); });
     $("r-soltar").addEventListener("click", function () { enviar("PARO"); enviar("SOLTAR"); });
     $("r-aplicar").addEventListener("click", function () { ordenesDelExperimento().forEach(enviar); });

@@ -39,8 +39,8 @@ Además, el banco aplica sus propias reglas
   número: `REF` hasta 6 V, `MUESTRA` de 20 ms a 1 s y los demás en `RANGOS`;
 - al terminar un turno para el motor y vuelve a los ajustes iniciales, para que el
   estudiante siguiente no herede los del anterior;
-- solo da turno a quien entró con Google o GitHub, con 60 minutos al día por persona
-  como máximo (ver *Cuentas de los estudiantes*);
+- solo da turno a quien entró con su cuenta, con 30 minutos al día por persona, 6 horas
+  al día entre todos y 2 minutos de espera entre dos turnos de la misma persona (ver *Cuentas de los estudiantes*);
 - cuenta el tráfico del mes en `~/.labremoto/trafico.json` y, al pasar de 700 MB,
   hace `PARO`, suelta el turno y publica `sin_cuota`, antes de que EMQX detenga el
   despliegue.
@@ -67,8 +67,9 @@ broker, y la cuenta de Google o GitHub da derecho al turno:
 Es el mismo proyecto de Firebase de FLP Assistant. No tiene cuenta de facturación, así
 que no puede generar cobros. Un permiso emitido en una página vale también en la otra
 mientras dura. El dominio de la página tiene que estar en **Authentication**,
-**Settings**, **Authorized domains** de la consola de Firebase. El tope diario se lleva
-en memoria: reiniciar el banco lo pone en cero.
+**Settings**, **Authorized domains** de la consola de Firebase. Al arrancar, el
+banco recupera de ese archivo lo que cada persona usó en el día. `--minutos-persona` y
+`--horas-dia` cambian los topes.
 
 `--sin-identidad` quita este control y es solo para probar con un broker local.
 

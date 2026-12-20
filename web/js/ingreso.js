@@ -1,4 +1,4 @@
-// Ingreso con Google o GitHub para la pestaña Motor con freno remoto.
+// Ingreso con una cuenta de Google, GitHub o Microsoft para la pestaña Motor con freno remoto.
 // Firebase (web/vendor/firebase-*.js) se carga solo al abrir esa pestaña. La
 // página no decide quién entra: manda al banco el permiso que firma Firebase y
 // el banco lo comprueba (src/labremoto/identidad.py).
@@ -12,7 +12,15 @@
     "auth/account-exists-with-different-credential": "Ya entraste antes con ese correo por el otro servicio. Usa ese.",
     "auth/network-request-failed": "No hay conexión con el servicio de ingreso.",
     "auth/unauthorized-domain": "Esta dirección todavía no está autorizada para el ingreso.",
+    "auth/operation-not-allowed": "Este servicio de ingreso todavía no está activo.",
     "auth/user-disabled": "Esta cuenta está desactivada."
+  };
+  // Los que muestra la página salen de `servicios` en web/remoto.config.js; el banco
+  // acepta los de PROVEEDORES en src/labremoto/identidad.py.
+  var SERVICIOS = {
+    google: { nombre: "Google", crear: function (A) { return new A.GoogleAuthProvider(); } },
+    github: { nombre: "GitHub", crear: function (A) { return new A.GithubAuthProvider(); } },
+    microsoft: { nombre: "Microsoft", crear: function (A) { return new A.OAuthProvider("microsoft.com"); } }
   };
   var sesion = null, carga = null;
 
@@ -45,8 +53,7 @@
 
   function entrar(servicio) {
     if (!sesion) return Promise.reject(new Error("El ingreso todavía se está cargando."));
-    var P = raiz.firebase.auth;
-    return sesion.signInWithPopup(servicio === "github" ? new P.GithubAuthProvider() : new P.GoogleAuthProvider());
+    return sesion.signInWithPopup(SERVICIOS[servicio].crear(raiz.firebase.auth));
   }
 
   function salir() { return sesion ? sesion.signOut() : Promise.resolve(); }
@@ -59,5 +66,5 @@
     return MENSAJES[e && e.code] || (e && e.code ? "No se pudo entrar. Intenta de nuevo." : String((e && e.message) || e));
   }
 
-  raiz.Ingreso = { abrir: abrir, entrar: entrar, salir: salir, permiso: permiso, mensaje: mensaje };
+  raiz.Ingreso = { SERVICIOS: SERVICIOS, abrir: abrir, entrar: entrar, salir: salir, permiso: permiso, mensaje: mensaje };
 })(this);

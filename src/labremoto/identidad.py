@@ -1,9 +1,9 @@
 """Quién pide el turno del banco remoto: revisa el permiso de Firebase y cuenta por persona.
 
-El estudiante entra en la página con Google o GitHub y la página manda al banco
+El estudiante entra en la página con Google, GitHub o Microsoft y la página manda al banco
 el permiso que firma Firebase (un JWT). El banco comprueba la firma con las claves
 públicas de Google, así que no guarda ningún secreto para esto. Solo se aceptan esos
-dos proveedores: con correo y contraseña cualquiera fabricaría cuentas y el tope
+proveedores: con correo y contraseña cualquiera fabricaría cuentas y el tope
 diario por persona no serviría.
 
 Pide PyJWT con cryptography: ``pip install -e ".[remoto]"``.
@@ -23,12 +23,15 @@ from pathlib import Path
 CLAVES_URL = (
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
 )
-PROVEEDORES = ("google.com", "github.com")
+PROVEEDORES = ("google.com", "github.com", "microsoft.com")
 HOLGURA_S = 60
 # Un permiso con una clave desconocida no obliga a descargar las claves cada vez.
 ESPERA_CLAVES_S = 60.0
 VIGENCIA_CLAVES_S = 3600.0
-CUPO_DIARIO_S = 3600.0
+CUPO_DIARIO_S = 1800.0  # por persona
+CUPO_TOTAL_S = 6 * 3600.0  # entre todos
+ESPERA_TURNOS_S = 120.0  # entre dos turnos de la misma persona
+TURNO_MIN_S = 30.0  # con menos no vale la pena dar el turno
 
 
 @dataclass(frozen=True)
@@ -98,23 +101,55 @@ class Verificador:
 
 @dataclass
 class Cupo:
-    """Segundos de turno que ha usado cada persona en el día."""
+    """Segundos de turno usados en el día, por persona y entre todos."""
 
     limite_s: float = CUPO_DIARIO_S
+    total_s: float = CUPO_TOTAL_S
+    espera_s: float = ESPERA_TURNOS_S
     dia: str = ""
     usado: dict[str, float] = field(default_factory=dict)
+    ultimo: dict[str, float] = field(default_factory=dict)  # cuándo terminó su último turno
 
     def _cambiar_dia(self, dia: str) -> None:
         if dia != self.dia:
             self.dia, self.usado = dia, {}
 
-    def sumar(self, uid: str, dia: str, segundos: float) -> None:
+    def sumar(self, uid: str, dia: str, segundos: float, ahora: float | None = None) -> None:
         self._cambiar_dia(dia)
         self.usado[uid] = self.usado.get(uid, 0.0) + segundos
+        if ahora is not None:
+            self.ultimo[uid] = ahora
 
-    def agotado(self, uid: str, dia: str) -> bool:
+    def restante(self, uid: str, dia: str) -> float:
+        """Lo que le queda hoy a la persona, sin pasar de lo que queda entre todos."""
         self._cambiar_dia(dia)
-        return self.usado.get(uid, 0.0) >= self.limite_s
+        propio = self.limite_s - self.usado.get(uid, 0.0)
+        return max(0.0, min(propio, self.total_s - sum(self.usado.values())))
+
+    def motivo(self, uid: str, dia: str, ahora: float) -> str | None:
+        """Por qué la persona no puede pedir turno, o None."""
+        self._cambiar_dia(dia)
+        if self.total_s - sum(self.usado.values()) < TURNO_MIN_S:
+            return "el banco ya completó sus horas de hoy"
+        if self.restante(uid, dia) < TURNO_MIN_S:
+            return f"ya usaste tus {self.limite_s / 60:.0f} minutos de hoy"
+        falta = self.ultimo.get(uid, float("-inf")) + self.espera_s - ahora
+        if falta > 0:
+            return f"espera {falta:.0f} s para pedir otro turno"
+        return None
+
+    def leer(self, archivo: Path, dia: str) -> None:
+        """Recupera lo usado hoy del registro de turnos, para que reiniciar no lo ponga en cero."""
+        self._cambiar_dia(dia)
+        if not archivo.exists():
+            return
+        with open(archivo, newline="", encoding="utf-8") as f:
+            for fila in csv.DictReader(f):
+                if (fila.get("inicio") or "").startswith(dia):
+                    try:
+                        self.sumar(fila["uid"].lstrip("'"), dia, float(fila["duracion_s"]))
+                    except (KeyError, TypeError, ValueError, AttributeError):
+                        continue  # una línea dañada no impide arrancar
 
 
 CABECERA = ("inicio", "duracion_s", "uid", "nombre", "correo", "proveedor")

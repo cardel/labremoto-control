@@ -47,6 +47,15 @@
   #remoto aside input[type=text], #remoto aside input[type=password], #remoto aside input[type=number] {
     width: 100%; padding: 6px; margin-top: 6px; font-size: 0.9rem; }
   #remoto aside button:disabled { opacity: 0.5; cursor: default; }
+  #remoto [hidden] { display: none; }
+  .cadena { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 10px 0; font-size: 0.82rem; }
+  .cadena li { background: var(--fondo); border: 1px solid var(--borde); border-radius: 6px; padding: 5px 9px; }
+  .cadena li:not(:last-child)::after { content: " →"; color: var(--suave); }
+  .ecuaciones { background: var(--fondo); border-radius: 6px; padding: 10px; overflow-x: auto; font-size: 0.85rem; }
+  #r-modelo { min-width: 0; font-size: 0.9rem; line-height: 1.5; }
+  #r-modelo summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
+  #r-modelo table { border-collapse: collapse; margin: 8px 0; font-size: 0.85rem; }
+  #r-modelo th, #r-modelo td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--borde); }
   #r-guia ol { margin: 6px 0; padding-left: 20px; font-size: 0.88rem; line-height: 1.5; }
   #r-guia p { margin: 6px 0; font-size: 0.9rem; }
   pre#r-serie { background: #0f172a; color: #d1fae5; font-size: 0.78rem; height: 15.5em; overflow: hidden;
@@ -297,24 +306,23 @@
         conocer, corregir o pedir que se borren tus datos, y retirar el consentimiento, escribiéndole a él.</p>
       <label class="casilla"><input id="r-acepto" type="checkbox"> <span>Doy mi consentimiento para el tratamiento
         de mis datos personales como se describe aquí, según la Ley 1581 de 2012 de Colombia.</span></label>
-      <button id="r-google" type="button" disabled>Entrar con Google</button>
-      <button id="r-github" type="button" disabled>Entrar con GitHub</button>
+      <div id="r-servicios"></div>
     </div>
     <div id="r-cuenta" hidden>
       <label>Cuenta<span class="fila"><output id="r-persona"></output></span></label>
       <button id="r-salir" type="button">Salir de la cuenta</button>
     </div>
     <p class="nota" id="r-ingreso-aviso" role="alert"></p>
-    <label for="r-url">Broker (WebSocket seguro)</label>
-    <input id="r-url" type="text" placeholder="wss://servidor:8084/mqtt" autocomplete="off" spellcheck="false">
-    <label for="r-usuario">Usuario</label>
-    <input id="r-usuario" type="text" autocomplete="username" spellcheck="false">
-    <label for="r-clave">Clave del curso</label>
-    <input id="r-clave" type="password" autocomplete="current-password">
-    <label for="r-banco">Banco</label>
-    <input id="r-banco" type="text" value="banco1" spellcheck="false">
-    <button id="r-conectar" type="button">Conectar</button>
-    <label>Estado<span class="fila"><output id="r-estado"></output></span></label>
+    <div id="r-conexion" hidden>
+      <label for="r-clave">Clave del curso</label>
+      <input id="r-clave" type="password" autocomplete="off">
+    </div>
+    <div id="r-sesion" hidden>
+      <button id="r-conectar" type="button">Conectar</button>
+      <label>Estado<span class="fila"><output id="r-estado"></output></span></label>
+    </div>
+    <p class="nota" id="r-aviso" role="alert"></p>
+    <div id="r-mesa" hidden>
     <label>Turno<span class="fila"><output id="r-turno"></output></span></label>
     <button id="r-pedir" type="button">Pedir turno</button>
     <button id="r-soltar" type="button">Soltar turno</button>
@@ -346,24 +354,25 @@
     <button id="r-aplicar" type="button">Enviar el experimento</button>
     <button id="r-inicio" type="button">INICIO</button>
     <button id="r-paro" type="button">PARO</button>
-    <button id="r-csv" type="button" disabled>Descargar CSV</button>
-    <p class="nota" id="r-aviso"></p>
+    </div>
     <p class="nota">El motor con freno de esta pestaña corre en un servidor, no en la página: el firmware
       del laboratorio compilado para PC, con la misma <code>lib/labcore</code> y el modelo del motor con
       freno, detrás de un broker MQTT (<code>scripts/banco_virtual.py</code>). La página solo manda órdenes y
       recibe lo que calcula el banco, con el retardo de la red, como en el laboratorio remoto de la tesis.</p>
     <p class="nota">El lazo corre en el banco, no en la página: la red solo lleva órdenes y muestras, así que
       su retardo no cambia la estabilidad. Un estudiante a la vez, con turnos de 10 minutos que se sueltan
-      tras 60 s sin órdenes y un máximo de 60 minutos al día por persona. La página manda como mucho 4 mensajes por segundo, el banco acepta REF de
+      tras 60 s sin órdenes, 2 minutos de espera entre dos turnos de la misma persona y un máximo de 30
+      minutos al día por persona y 6 horas al día entre todos. La página manda como mucho 4 mensajes por segundo, el banco acepta REF de
       hasta 6 V y muestras cada 20 ms o más, y para todo cuando el tráfico del mes se acerca a la capa
       gratuita del broker. La clave del curso no se guarda.</p>
   </aside>
   <div class="columna">
-    <section>
+    <section id="r-resultados" hidden>
       <h2>Respuesta del banco</h2>
       <canvas id="r-tiempo" height="260"></canvas>
       <canvas id="r-accion" height="130"></canvas>
       <p class="nota" id="r-metricas"></p>
+      <button id="r-csv" type="button" disabled>Descargar CSV</button>
     </section>
     <section id="r-guia" hidden>
       <h2 id="r-guia-titulo"></h2>
@@ -371,7 +380,65 @@
       <ol id="r-guia-pasos"></ol>
       <p class="nota" id="r-guia-comparar"></p>
     </section>
-    <section>
+    <section id="r-modelo">
+      <h2>El motor que se simula y cómo se simula</h2>
+      <p>El banco es un modelo del servosistema de la tesis de 2010: un motor DC con reductor, un resorte que
+        mueve un volante y un freno de corrientes parásitas. El modelo tiene cuatro estados: la corriente
+        <var>i</var>, la velocidad del motor <var>ωm</var>, la torsión del resorte <var>δ</var> y la velocidad
+        del eje de salida <var>ωl</var>.</p>
+      <ol class="cadena">
+        <li>Red (MQTT)</li><li>PID del firmware</li><li>Zona muerta y saturación</li><li>Retardo de 86 ms</li>
+        <li>Armadura, hasta 2 A</li><li>Motor y freno</li><li>Reductor y resorte</li><li>Volante</li>
+        <li>Codificador y contador</li>
+      </ol>
+      <pre class="ecuaciones">L  di/dt  = Ka·u − R·i − Ke·ωm
+Jm dωm/dt = Kt·i − k·δ/n − cf(x)·ωm
+   dδ/dt  = ωm/n − ωl
+Jl dωl/dt = k·δ</pre>
+      <p>La medida del codificador vuelve al PID, que calcula la acción <var>u</var>. El freno va de 0 a 10 y
+        agrega el par <var>cf(x)·ωm</var>, contrario al giro. El coeficiente <var>cf</var> se calcula para que la
+        velocidad máxima siga la curva que la tesis ajustó a sus mediciones: 7,09·x<sup>−1,13</sup> V (p. 40).</p>
+      <details>
+        <summary>De dónde sale cada valor</summary>
+        <table>
+          <tr><th>Parámetro</th><th>Valor</th><th>Origen</th></tr>
+          <tr><td>Reductor n</td><td>30</td><td>tesis, p. 32</td></tr>
+          <tr><td>Corriente máxima</td><td>2 A</td><td>tesis, tabla 15 y p. 39</td></tr>
+          <tr><td>Kt = Ke</td><td>0,0382 N·m/A</td><td>supuesto: 24 V a 6000 rpm</td></tr>
+          <tr><td>R</td><td>8 Ω</td><td>supuesto: 24 V entre 3 A</td></tr>
+          <tr><td>L</td><td>8 mH</td><td>supuesto: constante eléctrica de 1 ms</td></tr>
+          <tr><td>Ka</td><td>17,03 V/V</td><td>ajustado</td></tr>
+          <tr><td>Jm</td><td>2,749·10<sup>−5</sup> kg·m²</td><td>ajustado</td></tr>
+          <tr><td>k</td><td>0,4861 N·m/rad</td><td>ajustado</td></tr>
+          <tr><td>Jl</td><td>0,01516 kg·m²</td><td>ajustado</td></tr>
+          <tr><td>Retardo</td><td>85,9 ms</td><td>ajustado</td></tr>
+        </table>
+        <p>Los valores ajustados salen de mínimos cuadrados contra el escalón de 1 V del modelo que identificó la
+          tesis, la ecuación (7). La diferencia entre las dos curvas es de 0,037 V (RMS) durante 5 s.</p>
+      </details>
+      <details>
+        <summary>Cómo se simula</summary>
+        <ol>
+          <li>Las ecuaciones se discretizan con la exponencial de la matriz, para un periodo de 30 µs.</li>
+          <li>En cada periodo la entrada pasa por la zona muerta de 0,1 V y la saturación de 1,8 V y −1,9 V, y
+            espera 86 ms en una cola.</li>
+          <li>La tensión de armadura se recorta para que la corriente no pase de 2 A, y avanzan los cuatro estados.</li>
+          <li>El ángulo del eje genera los canales A y B de un codificador de 1024 pulsos por vuelta. El firmware
+            los cuenta como el equipo de la tesis, cada 10 ms, y por eso la medida avanza a saltos de 0,2 V.</li>
+          <li>El PID es el del firmware para ESP32, compilado para el computador donde corre el banco.</li>
+        </ol>
+      </details>
+      <details>
+        <summary>Qué no reproduce</summary>
+        <ul>
+          <li>La diferencia entre los dos sentidos de giro: en la tesis el negativo es cerca de 8 % más rápido.</li>
+          <li>El arranque exacto de la ecuación (7), que primero baja un poco. El retardo lo aproxima.</li>
+          <li>El amortiguamiento del resorte. Con el freno puesto, la carga oscila más tiempo, y la tesis no midió
+            esa respuesta para compararla.</li>
+        </ul>
+      </details>
+    </section>
+    <section id="r-mensajes" hidden>
       <h2>Mensajes</h2>
       <pre id="r-serie"></pre>
     </section>
