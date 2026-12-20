@@ -136,7 +136,9 @@ scripts/correr_banco.sh
 ```
 
 La primera vez pide la contraseña de `banco1` y la guarda en `~/.labremoto/banco.env`
-con permisos `600`. También prepara el entorno de Python y compila el simulador con
+con permisos `600`; `scripts/correr_banco.sh --cambiar-clave` la vuelve a pedir. La del
+banco no se debe parecer a la del curso: quien la adivine puede hacerse pasar por el
+banco. También prepara el entorno de Python y compila el simulador con
 g++. Los mismos pasos a mano:
 
 ```bash
