@@ -6,3 +6,4 @@ Paquetes de terceros incluidos en esta carpeta (generados por scripts/vendorizar
 - lit-html 3.3.3, licencia BSD-3-Clause
 - lit-element 4.2.2, licencia BSD-3-Clause
 - @lit/reactive-element 2.1.2, licencia BSD-3-Clause
+- mqtt 5.18.0, licencia MIT
