@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Banco virtual: el firmware de PC detrás de un broker MQTT, como estará el ESP32.
+"""Banco virtual: el firmware de PC detrás de un broker MQTT, como planta del laboratorio remoto.
 
 Arranca el simulador de PC (``pio run -e native``) en tiempo real y lo conecta
 a un broker MQTT con TLS, por ejemplo EMQX Serverless. Atiende las órdenes que
 llegan por ``lab/<banco>/orden/<client ID>`` de quien tiene el turno y devuelve
-las respuestas y las muestras por ``lab/<banco>/salida/<client ID>``. Sirve para
-probar la pestaña Remoto de la página antes de que exista el banco con motor, y
-el ESP32 seguirá las mismas reglas (src/labremoto/remoto.py).
+las respuestas y las muestras por ``lab/<banco>/salida/<client ID>``. Es la planta
+de la pestaña Motor con freno remoto de la página. Las reglas están en
+src/labremoto/remoto.py. Corre en un computador o en una VM de Google Cloud
+(docs/remoto-emqx.md, con la unidad de systemd scripts/labremoto-banco.service).
 
 Límites que aplica, para quedarse en la capa gratuita del broker:
 
@@ -200,7 +201,7 @@ def main() -> int:
     cliente.tls_set(ca_certs=args.ca)
     cliente.will_set(f"lab/{args.banco}/estado", "desconectado", qos=1, retain=True)
     banco = Banco(args, cliente, programa)
-    # El banco virtual simula el motor con freno, la planta que tendrá el banco real.
+    # La planta es el motor con freno (MODELO MOTOR), no la función de transferencia.
     banco.escribir("MODELO MOTOR")
     cliente.on_connect = banco.al_conectar
     cliente.on_message = banco.al_mensaje

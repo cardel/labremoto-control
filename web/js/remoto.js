@@ -1,6 +1,6 @@
-// Pestaña Motor con freno real: el experimento de la pestaña Servo contra un
-// banco real o virtual conectado a un broker MQTT (EMQX Serverless en el
-// diseño de 2026).
+// Pestaña Motor con freno remoto: el experimento de la pestaña Servo contra el
+// banco virtual (scripts/banco_virtual.py), que corre en un servidor y se
+// conecta a un broker MQTT (EMQX Serverless en el diseño de 2026).
 // La página no corre el lazo: publica órdenes del protocolo del firmware y
 // grafica las líneas M que devuelve el banco. Las reglas del banco (turnos,
 // órdenes aceptadas, límites) están en src/labremoto/remoto.py.

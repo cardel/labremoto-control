@@ -1,17 +1,18 @@
-# Banco remoto con EMQX Serverless
+# Laboratorio remoto con EMQX Serverless
 
-La pestaña *Motor con freno real* de la página manda el experimento a un banco
-conectado a un broker MQTT. El broker es un despliegue Serverless de EMQX Cloud,
-la página sigue en GitHub Pages y el banco es el ESP32 o, mientras se arma, el
-banco virtual de [`scripts/banco_virtual.py`](../scripts/banco_virtual.py), que
-corre el firmware de PC con el modelo del motor con freno.
+La pestaña *Motor con freno remoto* de la página manda el experimento a un banco
+que corre en un servidor y no en el navegador: el banco virtual de
+[`scripts/banco_virtual.py`](../scripts/banco_virtual.py), que es el firmware del
+laboratorio compilado para PC, con la misma `lib/labcore` y el modelo del motor con
+freno, detrás de un broker MQTT. El broker es un despliegue Serverless de EMQX
+Cloud y la página sigue en GitHub Pages.
 
 ```
-navegador (GitHub Pages) --wss:8084--> EMQX Serverless <--mqtts:8883-- banco (ESP32 o banco virtual)
+navegador (GitHub Pages) --wss:8084--> EMQX Serverless <--mqtts:8883-- banco virtual (Google Cloud o un computador)
 ```
 
 El lazo corre en el banco. La red solo lleva órdenes y muestras, así que su
-retardo no cambia la estabilidad.
+retardo no cambia la estabilidad, como en el laboratorio remoto de la tesis.
 
 ## Límites
 
@@ -34,8 +35,8 @@ Además, el banco aplica sus propias reglas
 
 - un estudiante a la vez, turnos de 10 minutos que se sueltan tras 60 s sin órdenes;
 - 5 mensajes por segundo por cliente y 8 órdenes por mensaje; lo demás se descarta;
-- solo las órdenes del experimento: `PLANTA`, `PPR` y las del modelo no se aceptan
-  en el banco real; `REF` hasta 6 V y `MUESTRA` de 20 ms o más;
+- solo las órdenes del experimento (`PLANTA` no se acepta); `REF` hasta 6 V y
+  `MUESTRA` de 20 ms o más;
 - cuenta el tráfico del mes en `~/.labremoto/trafico.json` y, al pasar de 700 MB,
   hace `PARO`, suelta el turno y publica `sin_cuota`, antes de que EMQX detenga el
   despliegue.
@@ -79,39 +80,69 @@ detiene tras 30 días seguidos sin clientes conectados.
    `url: "wss://<servidor>:8084/mqtt"` con la dirección del paso 3. Es una dirección
    pública; la contraseña no va en el repositorio.
 
-## Correr el banco virtual
+## Correr el banco virtual en un computador
 
-En tu computador o en una VM de Google Cloud (sección siguiente):
+Para probar o para correrlo solo durante la clase. El simulador se compila con
+PlatformIO o, sin él, con g++:
 
 ```bash
 pip install -e ".[remoto]"
-(cd firmware && pio run -e native)
+g++ -O2 -std=gnu++17 -Ifirmware/lib/labcore/src firmware/src/main_pc.cpp \
+    firmware/lib/labcore/src/*.cpp -o banco-pc
 export EMQX_USUARIO=banco1
 read -s EMQX_CLAVE && export EMQX_CLAVE
-python3 scripts/banco_virtual.py --host <servidor> --ca <certificado descargado> --banco banco1
+python3 scripts/banco_virtual.py --host <servidor> --ca <certificado> --banco banco1 --programa ./banco-pc
 ```
 
-Luego abre la página, pestaña *Motor con freno real*, conecta con el usuario
+Luego abre la página, pestaña *Motor con freno remoto*, conecta con el usuario
 `estudiante`, pide el turno, envía el experimento y pulsa INICIO.
 
-## Google Cloud
+## Alojar el banco virtual en Google Cloud
 
-EMQX reemplaza el broker propio, así que Google Cloud queda para dos cosas.
+Una VM `e2-micro` alcanza: el simulador en tiempo real usa alrededor del 3 % de un
+núcleo y unos 2 MB de memoria. La VM y un disco estándar de 10 GB entran en la capa
+gratuita si quedan en `us-central1`, `us-west1` o `us-east1`; la IP externa, que la
+VM necesita para salir a internet, cuesta USD 0,005 por hora, unos USD 3,65 al mes
+con la VM prendida todo el tiempo. Detenida no cobra IP.
 
-- **Tener el banco virtual prendido todo el tiempo.** Una VM `e2-micro` en
-  `us-central1`, `us-west1` o `us-east1` con disco estándar de 10 GB entra en la capa
-  gratuita. La IP externa cuesta USD 0,005 por hora, unos USD 3,65 al mes si queda
-  prendida. Para no cobrar nada, el banco virtual puede correr en tu computador
-  solo en las sesiones de clase.
-- **Un portero con cuenta institucional (fase siguiente).** La API de Serverless no
-  administra usuarios, así que el portero no puede crear claves por turno. Puede, en
-  cambio, firmar una ficha corta con una clave que comparte con el banco, y el banco
-  solo da el turno a quien la presenta. Corre en Cloud Run con
-  `--max-instances=1`, que cabe en su capa gratuita de 2 millones de solicitudes al
-  mes. Un presupuesto con alertas en Facturación avisa si algo se pasa; no lo
-  detiene.
+1. En la consola de Google Cloud, **Facturación**, **Presupuestos y alertas**, crea un
+   presupuesto de USD 5 con alertas al 50, 90 y 100 %. Avisa por correo; no detiene
+   nada.
+2. **Compute Engine**, **Instancias de VM**, **Crear instancia**: nombre
+   `labremoto-banco`, región `us-central1`, serie E2, tipo `e2-micro`, disco de
+   arranque Debian 12 estándar de 10 GB. No hace falta abrir puertos en el firewall:
+   la VM solo sale hacia EMQX.
+3. Entra por **SSH** desde la consola y prepara la VM. Mientras el pull request no
+   esté fusionado, cambia `-b main` por `-b remoto-emqx`:
 
-Para la VM: crea la `e2-micro` con Debian, instala `python3-venv`, `g++` y `git`,
-clona el repositorio, compila el simulador y corre el banco como servicio de
-systemd con la contraseña en un archivo de entorno con permisos `600`, fuera del
-repositorio.
+   ```bash
+   sudo apt-get update && sudo apt-get install -y git g++ python3-venv
+   sudo useradd --system --home /opt/labremoto-control labremoto
+   sudo git clone -b main https://github.com/cardel/labremoto-control /opt/labremoto-control
+   cd /opt/labremoto-control
+   sudo python3 -m venv .venv && sudo .venv/bin/pip install -e ".[remoto]"
+   sudo g++ -O2 -std=gnu++17 -Ifirmware/lib/labcore/src firmware/src/main_pc.cpp \
+       firmware/lib/labcore/src/*.cpp -o banco-pc
+   sudo chown -R labremoto /opt/labremoto-control
+   ```
+4. Sube el certificado de la CA de EMQX a `/etc/labremoto/emqx-ca.pem` y crea
+   `/etc/labremoto/banco.env` con `EMQX_HOST`, `EMQX_USUARIO` y `EMQX_CLAVE`, con
+   permisos `600` (`sudo chmod 600 /etc/labremoto/banco.env`).
+5. Instala el servicio y arráncalo:
+
+   ```bash
+   sudo cp scripts/labremoto-banco.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now labremoto-banco
+   journalctl -u labremoto-banco -f   # debe decir "conectado; estado en_linea"
+   ```
+
+Si prefieres no pagar la IP, detén la VM fuera de las semanas de laboratorio desde
+**Instancias de VM**, **Detener**, y vuelve a iniciarla cuando la necesites: el
+servicio arranca solo.
+
+Más adelante, un portero en Cloud Run con `--max-instances=1` podría dejar entrar
+con la cuenta institucional en lugar de la clave del curso. La API de Serverless no
+administra usuarios, así que el portero firmaría una ficha corta que el banco
+revisa antes de dar el turno. Cabe en la capa gratuita de Cloud Run de 2 millones
+de solicitudes al mes.

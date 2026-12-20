@@ -64,7 +64,7 @@
     <button role="tab" id="t-servo" aria-controls="servo" aria-selected="true">Servo</button>
     <button role="tab" id="t-filtro" aria-controls="filtro" aria-selected="false">Filtro</button>
     <button role="tab" id="t-micro" aria-controls="micro" aria-selected="false">Microcontrolador</button>
-    <button role="tab" id="t-remoto" aria-controls="remoto" aria-selected="false">Motor con freno real</button>
+    <button role="tab" id="t-remoto" aria-controls="remoto" aria-selected="false">Motor con freno remoto</button>
   </nav>
 </header>
 
@@ -283,7 +283,7 @@
   </div>
 </main>
 
-<!-- Motor con freno real: banco remoto por MQTT -->
+<!-- Motor con freno remoto: banco virtual por MQTT -->
 <main class="pestana" id="remoto" role="tabpanel" aria-labelledby="t-remoto">
   <aside>
     <label for="r-url">Broker (WebSocket seguro)</label>
@@ -324,10 +324,10 @@
     <button id="r-inicio" type="button">INICIO</button>
     <button id="r-paro" type="button">PARO</button>
     <p class="nota" id="r-aviso"></p>
-    <p class="nota">El motor con freno de esta pestaña es un banco real: un ESP32 con la misma
-      <code>lib/labcore</code>, un motorreductor con codificador y un freno de imanes sobre un disco de
-      aluminio, como el de corrientes parásitas del ES151. Mientras se arma, responde el banco virtual de
-      <code>scripts/banco_virtual.py</code> con el modelo del motor con freno.</p>
+    <p class="nota">El motor con freno de esta pestaña corre en un servidor, no en la página: el firmware
+      del laboratorio compilado para PC, con la misma <code>lib/labcore</code> y el modelo del motor con
+      freno, detrás de un broker MQTT (<code>scripts/banco_virtual.py</code>). La página solo manda órdenes y
+      recibe lo que calcula el banco, con el retardo de la red, como en el laboratorio remoto de la tesis.</p>
     <p class="nota">El lazo corre en el banco, no en la página: la red solo lleva órdenes y muestras, así que
       su retardo no cambia la estabilidad. Un estudiante a la vez, con turnos de 10 minutos que se sueltan
       tras 60 s sin órdenes. La página manda como mucho 4 mensajes por segundo, el banco acepta REF de

@@ -1,8 +1,9 @@
 """Reglas del banco remoto, sin red: turnos, órdenes permitidas, límites de tasa y de tráfico.
 
-El banco (el ESP32 o el banco virtual de ``scripts/banco_virtual.py``) se conecta
-a un broker MQTT, EMQX Serverless en el diseño de 2026, y atiende a un solo
-estudiante a la vez. Este módulo concentra las decisiones que no dependen del
+El banco virtual de ``scripts/banco_virtual.py`` corre el firmware de PC en un
+servidor, se conecta a un broker MQTT (EMQX Serverless en el diseño de 2026) y
+atiende a un solo estudiante a la vez. Si algún día hay un banco con motor, el
+ESP32 seguiría las mismas reglas. Este módulo concentra las decisiones que no dependen del
 broker para poder probarlas sin red:
 
 - quién tiene el turno, cuánto le queda y cuándo lo pierde por inactividad;
