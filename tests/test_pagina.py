@@ -1,6 +1,8 @@
 """La pestaña Filtro arma el circuito de CircuitJS con los componentes de Python."""
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -30,3 +32,10 @@ def test_pagina_carga_todo_desde_el_repositorio():
     for src in re.findall(r'<script src="([^"]+)"', html):
         assert not src.startswith("http"), src
         assert (RAIZ / "web" / src).exists(), src
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="falta node")
+def test_practicas_y_metricas():
+    ruta = Path(__file__).resolve().parent / "js" / "practicas.test.js"
+    r = subprocess.run(["node", "--test", str(ruta)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-3000:]

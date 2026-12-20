@@ -7,6 +7,7 @@
 #   @wokwi/elements placa Arduino Uno y LED como elementos web (MIT), con lit
 #                   (BSD-3-Clause, Google)
 #   mqtt            cliente MQTT.js para la pestana Remoto (MIT)
+#   firebase        ingreso con Google o GitHub en la pestana Remoto (Apache-2.0)
 set -euo pipefail
 raiz="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$raiz"
@@ -28,15 +29,20 @@ NODE_PATH="$nm" "$esb" --bundle --minify --format=iife --target=es2018 \
   --resolve-extensions=.js --alias:@wokwi/elements="$nm/@wokwi/elements"
 
 cp "$nm/mqtt/dist/mqtt.min.js" "$dest/mqtt.min.js"
+for f in firebase-app-compat firebase-auth-compat; do
+  sed '/^\/\/# sourceMappingURL=/d' "$nm/firebase/$f.js" >"$dest/$f.js"
+done
 
 cp "$nm/avr8js/LICENSE" "$dest/LICENSE.avr8js"
 cp "$nm/mqtt/LICENSE.md" "$dest/LICENSE.mqtt"
 cp "$nm/@wokwi/elements/LICENSE" "$dest/LICENSE.wokwi-elements"
 cp "$nm/lit/LICENSE" "$dest/LICENSE.lit"
+# El paquete de Firebase no trae el texto de su licencia, la misma de este repositorio.
+cp "$raiz/LICENSE" "$dest/LICENSE.firebase"
 {
   echo "Paquetes de terceros incluidos en esta carpeta (generados por scripts/vendorizar_web.sh)."
   echo
-  for p in avr8js @wokwi/elements lit lit-html lit-element @lit/reactive-element mqtt; do
+  for p in avr8js @wokwi/elements lit lit-html lit-element @lit/reactive-element mqtt firebase; do
     v="$(node -p "require('$nm/$p/package.json').version" 2>/dev/null || echo '?')"
     l="$(node -p "require('$nm/$p/package.json').license" 2>/dev/null || echo '?')"
     echo "- $p $v, licencia $l"

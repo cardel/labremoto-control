@@ -165,7 +165,7 @@ y las pruebas del firmware la comparan con los bloques del anexo bit a bit.
 
 ## Diagramas de cada experimento
 
-Los cinco experimentos remotos comparten el decodificador (p. 66 a 69). El
+Los tres experimentos del servosistema comparten el decodificador (p. 63 a 68). El
 modelado del servo saca la entrada por la salida analógica 0 y lee A y B por las
 líneas digitales 0 y 1. El control de velocidad agrega la realimentación y el
 PID, y el de posición agrega además el integrador. El modelado del filtro suma

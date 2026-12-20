@@ -46,8 +46,8 @@ tesis los describe como similares y señala más ruido en el servo real.
 
 El segundo es el modelado del filtro con una senoidal de 1 V a 8 Hz (figuras 74
 a 76). En el filtro real hubo que agregar un segundo de retardo para dar tiempo
-al relé de encendido. Los tres resultados son parecidos y el real casi no tiene
-ruido.
+al relé de encendido. Los tres resultados son parecidos, y en el real se observa
+menos ruido que en el control de velocidad del servo (p. 85).
 
 La tesis atribuye el ruido de los experimentos con el servo a la vibración de la
 carga resonante y al ruido del codificador (p. 85), y concluye que los modelos

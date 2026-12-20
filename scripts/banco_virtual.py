@@ -16,7 +16,10 @@ Límites que aplica, para quedarse en la capa gratuita del broker:
   y REF de 6 V o menos;
 - publica cada 250 ms (4 mensajes por segundo; EMQX Serverless permite 10);
 - cuenta el tráfico del mes y para todo al pasar de 700 MB (``--limite-mb``);
-- al terminar cada turno para el motor y vuelve a los ajustes iniciales.
+- al terminar cada turno para el motor y vuelve a los ajustes iniciales;
+- solo da turno a quien entró con Google o GitHub (``ENTRAR <permiso>``), con un máximo
+  de 60 minutos al día por persona, y anota cada turno en ``--archivo-turnos``.
+  Las reglas están en src/labremoto/identidad.py; ``--sin-identidad`` es para probar.
 
 Termina con código 1 si el simulador se cae, para que systemd lo vuelva a arrancar.
 
@@ -35,6 +38,7 @@ from __future__ import annotations
 import argparse
 import os
 import queue
+import re
 import secrets
 import signal
 import subprocess
@@ -43,13 +47,25 @@ import threading
 import time
 from pathlib import Path
 
-from labremoto import remoto
+from labremoto import identidad, remoto
 
 RAIZ = Path(__file__).resolve().parents[1]
 PROGRAMA = RAIZ / "firmware" / ".pio" / "build" / "native" / "program"
 PERIODO_PUBLICACION_S = 0.25
 REPETIR_TURNO_S = 30.0
 GUARDAR_S = 5.0
+MAX_PERSONAS = 500
+
+
+def proyecto_de_la_pagina() -> str | None:
+    """El proyecto de Firebase de web/remoto.config.js, para que página y banco coincidan."""
+    texto = (RAIZ / "web" / "remoto.config.js").read_text(encoding="utf-8")
+    hallado = re.search(r'projectId:\s*"([\w-]+)"', texto)
+    return hallado.group(1) if hallado else None
+
+
+def dia_actual() -> str:
+    return time.strftime("%Y-%m-%d")
 
 
 def mes_actual() -> str:
@@ -57,12 +73,19 @@ def mes_actual() -> str:
 
 
 class Banco:
-    def __init__(self, args: argparse.Namespace, cliente, programa: subprocess.Popen):
+    def __init__(
+        self, args: argparse.Namespace, cliente, programa: subprocess.Popen, verificador=None
+    ):
         self.args = args
         self.cliente = cliente
         self.programa = programa
         self.base = f"lab/{args.banco}"
         self.turnos = remoto.Turnos()
+        self.verificador = verificador  # None: cualquiera con la clave del broker pide turno
+        self.personas: dict[str, identidad.Persona] = {}
+        self.cupo = identidad.Cupo()
+        self.persona_turno: identidad.Persona | None = None
+        self.hora_turno = ""
         self.tasa = remoto.LimiteTasa()
         # Las muestras gastan 4 mensajes por segundo; con estos dos topes el banco no
         # pasa de 9, por debajo de los 10 por cliente que permite EMQX Serverless.
@@ -107,8 +130,46 @@ class Banco:
         with self.cerrojo:
             if not self.tasa.permitir(cid, ahora):
                 return
-            for linea in remoto.separar(msg.payload):
+        lineas = remoto.separar(msg.payload)
+        if lineas and lineas[0].startswith("ENTRAR "):
+            # Puede descargar las claves de Google: va fuera del cerrojo para no frenar el ciclo.
+            persona = self.identificar(lineas[0][len("ENTRAR ") :])
+            with self.cerrojo:
+                self.entrar(cid, persona, ahora)
+            return
+        with self.cerrojo:
+            for linea in lineas:
                 self.atender(cid, linea, ahora)
+
+    # Identidad
+    def identificar(self, permiso: str) -> identidad.Persona | None:
+        if self.verificador is None:
+            return None
+        try:
+            return self.verificador.revisar(permiso)
+        except (OSError, ValueError) as e:
+            print(f"no se pudieron leer las claves de identidad: {e}", file=sys.stderr)
+            return None
+
+    def entrar(self, cid: str, persona: identidad.Persona | None, ahora: float) -> None:
+        self.personas = {c: p for c, p in self.personas.items() if p.vence > time.time()}
+        if persona is None or len(self.personas) >= MAX_PERSONAS:
+            self.responder(cid, "ERR no se pudo comprobar tu cuenta", ahora)
+            return
+        self.personas[cid] = persona
+        self.responder(cid, "OK ENTRAR", ahora)
+
+    def motivo_sin_turno(self, cid: str) -> str | None:
+        if self.presupuesto.agotado(mes_actual()):
+            return "sin cuota este mes"
+        if self.verificador is None:
+            return None
+        persona = self.personas.get(cid)
+        if persona is None or persona.vence <= time.time():
+            return "falta entrar con tu cuenta"
+        if self.cupo.agotado(persona.uid, dia_actual()):
+            return f"ya usaste tus {self.cupo.limite_s / 60:.0f} minutos de hoy"
+        return None
 
     # Órdenes
     def atender(self, cid: str, linea: str, ahora: float) -> None:
@@ -117,9 +178,14 @@ class Banco:
             self.restablecer()
         nombre = linea.split()[0].upper()
         if nombre == "PEDIR":
-            if self.presupuesto.agotado(mes_actual()):
-                self.responder(cid, "ERR sin cuota este mes", ahora)
+            nuevo = self.turnos.titular is None
+            motivo = self.motivo_sin_turno(cid) if self.turnos.titular != cid else None
+            if motivo:
+                self.responder(cid, f"ERR {motivo}", ahora)
             elif self.turnos.pedir(cid, ahora):
+                if nuevo:
+                    self.persona_turno = self.personas.get(cid)
+                    self.hora_turno = time.strftime("%Y-%m-%d %H:%M:%S")
                 self.responder(cid, "OK PEDIR", ahora)
             else:
                 self.responder(cid, "ERR turno ocupado", ahora)
@@ -138,7 +204,13 @@ class Banco:
         self.escribir(linea)
 
     def restablecer(self) -> None:
-        """Para el experimento y deja los ajustes iniciales para quien siga."""
+        """Cierra el turno: para el experimento y deja los ajustes iniciales para quien siga."""
+        if self.persona_turno:
+            persona, self.persona_turno = self.persona_turno, None
+            usado = min(time.monotonic() - self.turnos.inicio, self.turnos.duracion_s)
+            self.cupo.sumar(persona.uid, dia_actual(), usado)
+            archivo = Path(self.args.archivo_turnos).expanduser()
+            identidad.anotar_turno(archivo, self.hora_turno, usado, persona)
         for orden in remoto.ORDENES_INICIALES:
             self.escribir(orden)
         self.respuestas = []
@@ -213,8 +285,18 @@ def main() -> int:
     ap.add_argument("--programa", default=str(PROGRAMA))
     ap.add_argument("--limite-mb", type=int, default=700)
     ap.add_argument("--archivo-trafico", default="~/.labremoto/trafico.json")
+    ap.add_argument("--archivo-turnos", default="~/.labremoto/turnos.csv")
+    ap.add_argument(
+        "--proyecto", default=proyecto_de_la_pagina(), help="proyecto de Firebase de la página"
+    )
+    ap.add_argument(
+        "--sin-identidad", action="store_true", help="da turno sin cuenta; solo para probar"
+    )
     args = ap.parse_args()
 
+    if not args.proyecto and not args.sin_identidad:
+        print("falta el proyecto de Firebase (--proyecto)", file=sys.stderr)
+        return 2
     usuario = os.environ.get("EMQX_USUARIO", args.banco)
     clave = os.environ.get("EMQX_CLAVE")
     if not clave:
@@ -243,7 +325,8 @@ def main() -> int:
     cliente.username_pw_set(usuario, clave)
     cliente.tls_set(ca_certs=args.ca)
     cliente.will_set(f"lab/{args.banco}/estado", "desconectado", qos=1, retain=True)
-    banco = Banco(args, cliente, programa)
+    verificador = None if args.sin_identidad else identidad.Verificador(args.proyecto)
+    banco = Banco(args, cliente, programa, verificador)
     # La planta es el motor con freno (MODELO MOTOR), no la función de transferencia.
     banco.restablecer()
     cliente.on_connect = banco.al_conectar
@@ -262,7 +345,8 @@ def main() -> int:
     except KeyboardInterrupt:
         codigo = 0
     finally:
-        banco.escribir("PARO")
+        with banco.cerrojo:
+            banco.restablecer()
         if cliente.is_connected():
             aviso = cliente.publish(f"lab/{args.banco}/estado", "desconectado", qos=1, retain=True)
             aviso.wait_for_publish(2)

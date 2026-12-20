@@ -42,6 +42,7 @@ MUESTRA_MIN_MS = 20
 REF_MAX_V = 6.0
 GANANCIA_MAX = 1000.0
 MAX_LINEAS_POR_MENSAJE = 8
+MAX_BYTES_POR_MENSAJE = 4096  # el permiso de ENTRAR ocupa algo más de 1 KB
 MENSAJES_POR_S = 5.0
 RAFAGA = 5
 MAX_CUBETAS = 500
@@ -107,7 +108,7 @@ ORDENES_INICIALES = (
     f"MUESTRA {MUESTRA_MIN_MS}",
 )
 # Del protocolo del turno, no del firmware.
-ORDENES_TURNO = frozenset({"PEDIR", "SOLTAR"})
+ORDENES_TURNO = frozenset({"ENTRAR", "PEDIR", "SOLTAR"})
 
 
 def huella(client_id: str) -> str:
@@ -268,6 +269,8 @@ class Presupuesto:
 
 def separar(payload: bytes) -> list[str]:
     """Líneas de un mensaje de órdenes, sin vacías y con el tope por mensaje."""
+    if len(payload) > MAX_BYTES_POR_MENSAJE:
+        return []
     texto = payload.decode("utf-8", errors="replace")
     lineas = [x.strip() for x in texto.replace("\r", "").split("\n") if x.strip()]
     return lineas[:MAX_LINEAS_POR_MENSAJE]

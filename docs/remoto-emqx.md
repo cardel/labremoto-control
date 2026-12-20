@@ -39,6 +39,8 @@ Además, el banco aplica sus propias reglas
   número: `REF` hasta 6 V, `MUESTRA` de 20 ms a 1 s y los demás en `RANGOS`;
 - al terminar un turno para el motor y vuelve a los ajustes iniciales, para que el
   estudiante siguiente no herede los del anterior;
+- solo da turno a quien entró con Google o GitHub, con 60 minutos al día por persona
+  como máximo (ver *Cuentas de los estudiantes*);
 - cuenta el tráfico del mes en `~/.labremoto/trafico.json` y, al pasar de 700 MB,
   hace `PARO`, suelta el turno y publica `sin_cuota`, antes de que EMQX detenga el
   despliegue.
@@ -46,6 +48,29 @@ Además, el banco aplica sus propias reglas
 Con el tope de gasto en 0, EMQX detiene el despliegue al agotar cualquiera de las
 dos cuotas, y hay que volver a arrancarlo a mano desde la consola. También lo
 detiene tras 30 días seguidos sin clientes conectados.
+
+## Cuentas de los estudiantes
+
+Hay dos controles. La clave del curso (usuario `estudiante`) abre la conexión con el
+broker, y la cuenta de Google o GitHub da derecho al turno:
+
+1. La página pide el consentimiento y abre el ingreso de Firebase
+   ([`web/js/ingreso.js`](../web/js/ingreso.js)).
+2. Al conectarse manda `ENTRAR <permiso>`, donde el permiso es el que firma Firebase y dura
+   una hora.
+3. El banco comprueba la firma con las claves públicas de Google, el proyecto, la
+   vigencia y el proveedor ([`src/labremoto/identidad.py`](../src/labremoto/identidad.py)).
+   Sin eso, `PEDIR` responde `ERR falta entrar con tu cuenta`.
+4. Al cerrar cada turno anota la hora, la duración, el nombre y el correo en
+   `~/.labremoto/turnos.csv`, con permisos `600`, en el equipo donde corre el banco.
+
+Es el mismo proyecto de Firebase de FLP Assistant. No tiene cuenta de facturación, así
+que no puede generar cobros. Un permiso emitido en una página vale también en la otra
+mientras dura. El dominio de la página tiene que estar en **Authentication**,
+**Settings**, **Authorized domains** de la consola de Firebase. El tope diario se lleva
+en memoria: reiniciar el banco lo pone en cero.
+
+`--sin-identidad` quita este control y es solo para probar con un broker local.
 
 ## Pasos en la consola de EMQX Cloud
 
@@ -87,8 +112,16 @@ detiene tras 30 días seguidos sin clientes conectados.
 
 ## Correr el banco virtual en un computador
 
-Para probar o para correrlo solo durante la clase. El simulador se compila con
-PlatformIO o, sin él, con g++:
+Para probar o para correrlo solo durante la clase. No tiene costo: usa la cuota
+gratuita de EMQX y se apaga con Ctrl+C.
+
+```bash
+scripts/correr_banco.sh
+```
+
+La primera vez pide la contraseña de `banco1` y la guarda en `~/.labremoto/banco.env`
+con permisos `600`. También prepara el entorno de Python y compila el simulador con
+g++. Los mismos pasos a mano:
 
 ```bash
 pip install -e ".[remoto]"
@@ -99,8 +132,10 @@ read -s EMQX_CLAVE && export EMQX_CLAVE
 python3 scripts/banco_virtual.py --host <servidor> --banco banco1 --programa ./banco-pc
 ```
 
-Luego abre la página, pestaña *Motor con freno remoto*, conecta con el usuario
-`estudiante`, pide el turno, envía el experimento y pulsa INICIO.
+Luego abre la página, pestaña *Motor con freno remoto*, entra con tu cuenta, conecta con
+la clave del curso, pide el turno, escoge una práctica, envía el experimento y pulsa
+INICIO. Las prácticas están en [`web/js/practicas.js`](../web/js/practicas.js), cada una
+con la página de la tesis de la que sale. **Descargar CSV** baja la corrida completa.
 
 ## Alojar el banco virtual en Google Cloud
 
@@ -146,9 +181,3 @@ con la VM prendida todo el tiempo. Detenida no cobra IP.
 Si prefieres no pagar la IP, detén la VM fuera de las semanas de laboratorio desde
 **Instancias de VM**, **Detener**, y vuelve a iniciarla cuando la necesites: el
 servicio arranca solo.
-
-Más adelante, un portero en Cloud Run con `--max-instances=1` podría dejar entrar
-con la cuenta institucional en lugar de la clave del curso. La API de Serverless no
-administra usuarios, así que el portero firmaría una ficha corta que el banco
-revisa antes de dar el turno. Cabe en la capa gratuita de Cloud Run de 2 millones
-de solicitudes al mes.

@@ -22,9 +22,12 @@ El repositorio tiene cinco partes:
 - `firmware/`: el lazo de control en C++ (`lib/labcore`) para ESP32, Arduino Uno y PC, con
   las pruebas de equivalencia con el anexo B. Sus modelos del servo y del motor salen de dos
   encabezados que se generan desde `web/modelos.json`.
-- `web/`: la página del laboratorio, con tres pestañas que corren en el navegador.
+- `web/`: la página del laboratorio, con tres pestañas que corren en el navegador y una que
+  manda el experimento a un banco por MQTT, con ingreso, prácticas guiadas y descarga de datos.
 - `verificacion/`: los plazos del firmware del ESP32, con análisis de tiempo de respuesta,
   un simulador de la planificación, TChecker y un modelo en UPPAAL.
+- `docs/remoto-emqx.md` y `docs/referencias.md`: el banco remoto por MQTT y la literatura
+  reciente sobre laboratorios remotos.
 - `docs/tesis/`: la tesis de 2010 en Markdown (ficha, hardware, modelos, software,
   resultados) y las erratas encontradas al rehacerla.
 

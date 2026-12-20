@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from labremoto import remoto
+from labremoto import identidad, remoto
 
 RUTA = Path(__file__).resolve().parents[1] / "scripts" / "banco_virtual.py"
 espec = importlib.util.spec_from_file_location("banco_virtual", RUTA)
@@ -127,3 +127,73 @@ def test_desconectado_no_publica(banco, reloj):
 def test_ordenes_iniciales_pasan_la_revision():
     for orden in remoto.ORDENES_INICIALES:
         assert remoto.revisar_orden(orden, simulado=True) is None, orden
+
+
+@pytest.fixture
+def con_cuentas(banco, tmp_path):
+    """El permiso de mentira es el nombre de la persona; "malo" no pasa."""
+
+    class Verificador:
+        def revisar(self, permiso):
+            vence = bv.time.time() + 3600
+            return (
+                None
+                if permiso == "malo"
+                else identidad.Persona(permiso, permiso, "", "google.com", vence)
+            )
+
+    banco.verificador = Verificador()
+    banco.args.archivo_turnos = str(tmp_path / "turnos.csv")
+    return banco
+
+
+def test_sin_cuenta_no_hay_turno(con_cuentas, reloj):
+    mandar(con_cuentas, "a", "PEDIR\nINICIO")
+    mandar(con_cuentas, "b", "ENTRAR malo")
+    mandar(con_cuentas, "b", "PEDIR\nINICIO")
+    assert con_cuentas.turnos.titular is None and escrito(con_cuentas) == []
+    assert con_cuentas.cliente.de("lab/b/salida/a") == ["ERR falta entrar con tu cuenta"]
+
+
+def test_con_cuenta_hay_turno_y_queda_anotado(con_cuentas, reloj):
+    mandar(con_cuentas, "a", "ENTRAR ana")
+    mandar(con_cuentas, "a", "PEDIR\nINICIO")
+    assert con_cuentas.turnos.titular == "a" and escrito(con_cuentas) == ["INICIO"]
+    reloj.t += 30
+    mandar(con_cuentas, "a", "SOLTAR")
+    fila = Path(con_cuentas.args.archivo_turnos).read_text().splitlines()[1]
+    assert fila.split(",")[1:4] == ["30", "ana", "ana"]
+
+
+def test_el_tope_diario_es_por_persona_y_no_por_pestana(con_cuentas, reloj):
+    for k in range(6):
+        mandar(con_cuentas, f"p{k}", "ENTRAR ana")
+        mandar(con_cuentas, f"p{k}", "PEDIR")
+        assert con_cuentas.turnos.titular == f"p{k}"
+        for _ in range(12):
+            reloj.t += 50
+            mandar(con_cuentas, f"p{k}", "ESTADO?")
+    mandar(con_cuentas, "otra", "ENTRAR ana")
+    mandar(con_cuentas, "otra", "PEDIR")
+    assert con_cuentas.turnos.titular is None
+    mandar(con_cuentas, "b", "ENTRAR beto")
+    mandar(con_cuentas, "b", "PEDIR")
+    assert con_cuentas.turnos.titular == "b"
+
+
+def test_permiso_vencido_no_da_turno(con_cuentas, reloj, monkeypatch):
+    mandar(con_cuentas, "a", "ENTRAR ana")
+    hora = bv.time.time() + 3601
+    monkeypatch.setattr(bv.time, "time", lambda: hora)
+    mandar(con_cuentas, "a", "PEDIR")
+    assert con_cuentas.turnos.titular is None
+
+
+def test_claves_de_google_caidas_no_tumban_el_banco(con_cuentas, reloj):
+    def caido(_permiso):
+        raise OSError("sin red")
+
+    con_cuentas.verificador.revisar = caido
+    mandar(con_cuentas, "a", "ENTRAR ana")
+    mandar(con_cuentas, "a", "PEDIR")
+    assert con_cuentas.turnos.titular is None

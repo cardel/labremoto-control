@@ -12,7 +12,7 @@
   header { padding: 14px 22px 0; background: #13294b; color: #fff; }
   header h1 { margin: 0; font-size: 1.25rem; }
   header p { margin: 4px 0 10px; font-size: 0.85rem; color: #c9d4e6; max-width: 70rem; }
-  nav { display: flex; gap: 4px; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px; }
   nav button { width: auto; margin: 0; padding: 8px 16px; border: 0; border-radius: 6px 6px 0 0;
                background: #233c66; color: #dbe4f3; font-size: 0.92rem; cursor: pointer; }
   nav button[aria-selected=true] { background: var(--fondo); color: var(--texto); font-weight: 600; }
@@ -47,6 +47,8 @@
   #remoto aside input[type=text], #remoto aside input[type=password], #remoto aside input[type=number] {
     width: 100%; padding: 6px; margin-top: 6px; font-size: 0.9rem; }
   #remoto aside button:disabled { opacity: 0.5; cursor: default; }
+  #r-guia ol { margin: 6px 0; padding-left: 20px; font-size: 0.88rem; line-height: 1.5; }
+  #r-guia p { margin: 6px 0; font-size: 0.9rem; }
   pre#r-serie { background: #0f172a; color: #d1fae5; font-size: 0.78rem; height: 15.5em; overflow: hidden;
                 padding: 8px; border-radius: 6px; margin: 8px 0; white-space: pre-wrap; }
   #m-reg { grid-template-columns: repeat(6, 1fr); font-family: monospace; }
@@ -286,11 +288,28 @@
 <!-- Motor con freno remoto: banco virtual por MQTT -->
 <main class="pestana" id="remoto" role="tabpanel" aria-labelledby="t-remoto">
   <aside>
+    <div id="r-ingreso">
+      <p class="nota"><strong>Para pedir el turno entra con tu cuenta.</strong> Al entrar aceptas que se guarden tu
+        nombre, tu correo y, de cada turno, la hora y la duración. Sirven para repartir el banco entre los
+        estudiantes; tus experimentos no se guardan. Los ve Carlos Andrés Delgado, que administra el
+        laboratorio y guarda el registro en el computador donde corre el banco. El ingreso usa Firebase y los
+        mensajes pasan por EMQX, con servidores fuera de Colombia. Es la misma cuenta de FLP Assistant. Puedes
+        conocer, corregir o pedir que se borren tus datos, y retirar el consentimiento, escribiéndole a él.</p>
+      <label class="casilla"><input id="r-acepto" type="checkbox"> <span>Doy mi consentimiento para el tratamiento
+        de mis datos personales como se describe aquí, según la Ley 1581 de 2012 de Colombia.</span></label>
+      <button id="r-google" type="button" disabled>Entrar con Google</button>
+      <button id="r-github" type="button" disabled>Entrar con GitHub</button>
+    </div>
+    <div id="r-cuenta" hidden>
+      <label>Cuenta<span class="fila"><output id="r-persona"></output></span></label>
+      <button id="r-salir" type="button">Salir de la cuenta</button>
+    </div>
+    <p class="nota" id="r-ingreso-aviso" role="alert"></p>
     <label for="r-url">Broker (WebSocket seguro)</label>
     <input id="r-url" type="text" placeholder="wss://servidor:8084/mqtt" autocomplete="off" spellcheck="false">
     <label for="r-usuario">Usuario</label>
     <input id="r-usuario" type="text" autocomplete="username" spellcheck="false">
-    <label for="r-clave">Contraseña</label>
+    <label for="r-clave">Clave del curso</label>
     <input id="r-clave" type="password" autocomplete="current-password">
     <label for="r-banco">Banco</label>
     <input id="r-banco" type="text" value="banco1" spellcheck="false">
@@ -299,6 +318,10 @@
     <label>Turno<span class="fila"><output id="r-turno"></output></span></label>
     <button id="r-pedir" type="button">Pedir turno</button>
     <button id="r-soltar" type="button">Soltar turno</button>
+    <label for="r-practica">Práctica</label>
+    <select id="r-practica">
+      <option value="">Experimento libre</option>
+    </select>
     <label for="r-modo">Lazo</label>
     <select id="r-modo">
       <option value="VELOCIDAD">Control de velocidad</option>
@@ -323,6 +346,7 @@
     <button id="r-aplicar" type="button">Enviar el experimento</button>
     <button id="r-inicio" type="button">INICIO</button>
     <button id="r-paro" type="button">PARO</button>
+    <button id="r-csv" type="button" disabled>Descargar CSV</button>
     <p class="nota" id="r-aviso"></p>
     <p class="nota">El motor con freno de esta pestaña corre en un servidor, no en la página: el firmware
       del laboratorio compilado para PC, con la misma <code>lib/labcore</code> y el modelo del motor con
@@ -330,15 +354,22 @@
       recibe lo que calcula el banco, con el retardo de la red, como en el laboratorio remoto de la tesis.</p>
     <p class="nota">El lazo corre en el banco, no en la página: la red solo lleva órdenes y muestras, así que
       su retardo no cambia la estabilidad. Un estudiante a la vez, con turnos de 10 minutos que se sueltan
-      tras 60 s sin órdenes. La página manda como mucho 4 mensajes por segundo, el banco acepta REF de
+      tras 60 s sin órdenes y un máximo de 60 minutos al día por persona. La página manda como mucho 4 mensajes por segundo, el banco acepta REF de
       hasta 6 V y muestras cada 20 ms o más, y para todo cuando el tráfico del mes se acerca a la capa
-      gratuita del broker. La contraseña no se guarda.</p>
+      gratuita del broker. La clave del curso no se guarda.</p>
   </aside>
   <div class="columna">
     <section>
       <h2>Respuesta del banco</h2>
       <canvas id="r-tiempo" height="260"></canvas>
       <canvas id="r-accion" height="130"></canvas>
+      <p class="nota" id="r-metricas"></p>
+    </section>
+    <section id="r-guia" hidden>
+      <h2 id="r-guia-titulo"></h2>
+      <p id="r-guia-objetivo"></p>
+      <ol id="r-guia-pasos"></ol>
+      <p class="nota" id="r-guia-comparar"></p>
     </section>
     <section>
       <h2>Mensajes</h2>
@@ -360,6 +391,8 @@
 <script src="js/micro.js"></script>
 <script src="vendor/mqtt.min.js"></script>
 <script src="remoto.config.js"></script>
+<script src="js/ingreso.js"></script>
+<script src="js/practicas.js"></script>
 <script src="js/remoto.js"></script>
 <script>
 "use strict";

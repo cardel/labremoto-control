@@ -16,9 +16,14 @@ RUTAS = [
     "web/js/avr_lazo.js",
     "web/js/graficas.js",
     "web/js/remoto.js",
+    "web/js/ingreso.js",
+    "web/js/practicas.js",
     "web/remoto.config.js",
     "scripts/banco_virtual.py",
     "src/labremoto/remoto.py",
+    "src/labremoto/identidad.py",
+    "docs/remoto-emqx.md",
+    "docs/referencias.md",
 ]
 
 

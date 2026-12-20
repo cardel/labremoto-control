@@ -7,7 +7,8 @@
 //
 // Para respetar los límites del broker la página manda como mucho 4 mensajes
 // por segundo, junta varias órdenes en un mensaje, no se reconecta sola y no
-// guarda la contraseña: el estudiante la escribe cada vez.
+// guarda la clave del curso: el estudiante la escribe cada vez. El banco solo da
+// turno a quien entró con Google o GitHub (web/js/ingreso.js).
 (function (raiz) {
   "use strict";
   var G = raiz.Graficas;
@@ -19,11 +20,18 @@
   var COLA_MAX = 24;
   var LATIDO_MS = 20000;       // el banco suelta el turno tras 60 s sin órdenes
   var ESTADOS = { en_linea: "en línea", sin_cuota: "sin cuota este mes", desconectado: "apagado" };
+  // Voltios que salta la lectura de cada medida: una cuenta del contador de la tesis y dos de la cuadratura.
+  var RESOLUCION = { TESIS: 0.2, CUAD: 0.1 };
   var VENTANA = 10;            // segundos en la gráfica
 
   var cliente = null, cid = "", temas = null, visible = false;
   var cola = [], muestras = [], lineas = [];
+  // La gráfica guarda 3000 muestras (60 s a 20 ms). La corrida completa, para el CSV y las
+  // métricas, se guarda aparte: hasta 30000 muestras, un turno de 10 minutos a 20 ms.
+  var corrida = [], CORRIDA_MAX = 30000, CORRIDA_HOLGURA = 1000;
+  var ultimoMetricas = 0, claveMetricas = "";
   var turno = { mio: false, ocupado: false, restante: 0, desde: 0 };
+  var persona = null, identificado = false;
   var cerrado = true, estadoBanco = "sin datos", ultimoLatido = 0, ultimoDibujo = 0;
 
   // FNV-1a de 32 bits, la misma de remoto.huella() en Python.
@@ -46,6 +54,7 @@
     lineas.push(texto);
     if (lineas.length > 200) lineas.shift();
     $("r-serie").textContent = lineas.slice(-14).join("\n");
+    $("r-serie").scrollTop = $("r-serie").scrollHeight;
   }
 
   function conectando() { return !!(cliente && !cliente.connected && !cerrado); }
@@ -65,6 +74,15 @@
     lote.forEach(function (o) { registrar("> " + o); });
   }
 
+  // El permiso va solo en su mensaje y no se muestra en el registro.
+  function identificarse() {
+    identificado = false;
+    if (!CONFIG.firebase) { identificado = true; return; }
+    raiz.Ingreso.permiso().then(function (p) {
+      if (p && conectado()) cliente.publish(temas.orden, "ENTRAR " + p, { qos: 0 });
+    }).catch(function (e) { registrar("Error: " + raiz.Ingreso.mensaje(e)); });
+  }
+
   function alMensaje(tema, carga) {
     var texto = carga.toString();
     if (tema === temas.turno) {
@@ -81,10 +99,15 @@
         if (p[0] === "M" && p.length === 5) {
           var m = [Number(p[1]) / 1000, Number(p[2]), Number(p[3]), Number(p[4])];
           // INICIO reinicia el tiempo del banco: se empieza una gráfica nueva.
-          if (muestras.length && m[0] < muestras[muestras.length - 1][0]) muestras = [];
+          if (muestras.length && m[0] < muestras[muestras.length - 1][0]) { muestras = []; corrida = []; }
           muestras.push(m);
           if (muestras.length > 3000) muestras.shift();
+          corrida.push(m);
+          if (corrida.length > CORRIDA_MAX + CORRIDA_HOLGURA) corrida.splice(0, CORRIDA_HOLGURA);
         } else if (l) {
+          if (l === "OK ENTRAR") identificado = true;
+          // El permiso dura una hora: si venció, se manda uno nuevo.
+          if (l === "ERR falta entrar con tu cuenta") identificarse();
           registrar(l);
         }
       });
@@ -111,7 +134,7 @@
     $("r-clave").value = "";
     registrar("Conectando como " + cid + "...");
     cliente.on("connect", function () {
-      cliente.subscribe([temas.salida, temas.turno, temas.estado], { qos: 0 });
+      cliente.subscribe([temas.salida, temas.turno, temas.estado], { qos: 0 }, identificarse);
       registrar("Conectado.");
       actualizar();
     });
@@ -120,6 +143,7 @@
     cliente.on("close", function () {
       registrar("Desconectado.");
       cerrado = true;
+      identificado = false;
       cola = []; turno = { mio: false, ocupado: false, restante: 0, desde: 0 };
       actualizar();
     });
@@ -152,16 +176,17 @@
   function actualizar() {
     var c = conectado();
     $("r-conectar").textContent = c ? "Desconectar" : conectando() ? "Conectando..." : "Conectar";
-    $("r-conectar").disabled = conectando();
+    $("r-conectar").disabled = conectando() || (!c && !!CONFIG.firebase && !persona);
     var s = Math.round(restante());
     $("r-estado").textContent = !c ? "sin conexión" : "banco " + (ESTADOS[estadoBanco] || estadoBanco);
     $("r-turno").textContent = !c ? "" : turno.mio
       ? "Tienes el turno, quedan " + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2)
       : estadoBanco !== "en_linea" ? ""
       : turno.ocupado ? "Otro estudiante tiene el turno" : "El banco está libre";
-    $("r-pedir").disabled = !c || turno.mio || turno.ocupado || estadoBanco !== "en_linea";
+    $("r-pedir").disabled = !c || !identificado || turno.mio || turno.ocupado || estadoBanco !== "en_linea";
     $("r-soltar").disabled = !c || !turno.mio;
     ["r-aplicar", "r-inicio", "r-paro"].forEach(function (id) { $(id).disabled = !c || !turno.mio; });
+    $("r-csv").disabled = !corrida.length || !raiz.Practicas;
   }
 
   function dibujar() {
@@ -183,6 +208,89 @@
     G.leyenda(TA, [["acción del PID", "#c2410c"]]);
   }
 
+  function practicaActual() {
+    var id = $("r-practica").value, hallada = null;
+    if (raiz.Practicas) raiz.Practicas.LISTA.forEach(function (p) { if (p.id === id) hallada = p; });
+    return hallada;
+  }
+
+  // La guía se arma con textContent: nada de lo que viene de la lista se interpreta como HTML.
+  function mostrarGuia(p) {
+    $("r-guia").hidden = !p;
+    if (!p) return;
+    $("r-guia-titulo").textContent = p.titulo;
+    $("r-guia-objetivo").textContent = p.objetivo;
+    var ol = $("r-guia-pasos");
+    while (ol.firstChild) ol.removeChild(ol.firstChild);
+    p.pasos.forEach(function (paso) {
+      var li = document.createElement("li");
+      li.textContent = paso;
+      ol.appendChild(li);
+    });
+    $("r-guia-comparar").textContent = "Compara con la tesis (páginas impresas " + p.pagina + "): " + p.comparar;
+  }
+
+  function elegirPractica() {
+    var p = practicaActual();
+    mostrarGuia(p);
+    if (!p) return;
+    var a = p.ajustes;
+    $("r-modo").value = a.modo;
+    $("r-medida").value = a.medida;
+    $("r-kp").value = a.kp;
+    $("r-ki").value = a.ki;
+    $("r-kd").value = a.kd;
+    $("r-ref").value = a.ref;
+    $("r-freno").value = a.freno;
+    ["r-ref", "r-freno"].forEach(function (id) { $(id).dispatchEvent(new Event("input")); });
+  }
+
+  function textoMetricas(m) {
+    if (!m) return "Métricas: hacen falta un escalón de referencia y 20 muestras desde el escalón.";
+    return "Con las muestras recibidas: valor final " + G.fmt(m.valorFinal, 3) + " V, sobrepico " +
+      G.fmt(m.sobrepico_pct, 1) + " %, establecimiento " +
+      (isFinite(m.establecimiento_s) ? G.fmt(m.establecimiento_s, 2) + " s" : "no se establece") +
+      ", error final " + G.fmt(m.errorFinal_V, 3) + " V.";
+  }
+
+  // Se llama desde cuadro() como mucho una vez por segundo y solo si llegaron muestras nuevas.
+  function calcularMetricas() {
+    if (!raiz.Practicas) return;
+    var clave = corrida.length + ":" + (corrida.length ? corrida[corrida.length - 1][0] : 0);
+    if (clave === claveMetricas) return;
+    claveMetricas = clave;
+    $("r-metricas").textContent = textoMetricas(raiz.Practicas.metricas(corrida, RESOLUCION[$("r-medida").value]));
+  }
+
+  function descargarCsv() {
+    if (!corrida.length || !raiz.Practicas) return;
+    var blob = new Blob([raiz.Practicas.csv(corrida)], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url;
+    a.download = "banco_" + ($("r-practica").value || "libre") + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function iniciarPracticas() {
+    var sel = $("r-practica");
+    if (raiz.Practicas) {
+      raiz.Practicas.LISTA.forEach(function (p) {
+        var o = document.createElement("option");
+        o.value = p.id;
+        o.textContent = p.titulo;
+        sel.appendChild(o);
+      });
+    } else {
+      sel.disabled = true;
+    }
+    sel.addEventListener("change", elegirPractica);
+    $("r-csv").addEventListener("click", descargarCsv);
+    $("r-metricas").textContent = textoMetricas(null);
+  }
+
   function cuadro(ahora) {
     if (!visible) return;
     if (turno.mio && conectado() && ahora - ultimoLatido > LATIDO_MS) {
@@ -190,10 +298,40 @@
       enviar("ESTADO?");
     }
     if (ahora - ultimoDibujo > 200) { ultimoDibujo = ahora; dibujar(); actualizar(); }
+    if (ahora - ultimoMetricas >= 1000) { ultimoMetricas = ahora; calcularMetricas(); }
     requestAnimationFrame(cuadro);
   }
 
+  function alCambiarCuenta(nombre) {
+    persona = nombre;
+    $("r-ingreso").hidden = !!nombre;
+    $("r-cuenta").hidden = !nombre;
+    $("r-persona").textContent = nombre || "";
+    if (!nombre && conectado()) desconectar();
+    actualizar();
+  }
+
+  function prepararIngreso() {
+    if (!CONFIG.firebase) { $("r-ingreso").hidden = true; return; }
+    raiz.Ingreso.abrir(CONFIG.firebase, alCambiarCuenta).then(permitirIngreso)
+      .catch(function (e) { $("r-ingreso-aviso").textContent = raiz.Ingreso.mensaje(e); });
+  }
+
+  function permitirIngreso() {
+    ["r-google", "r-github"].forEach(function (id) { $(id).disabled = !$("r-acepto").checked; });
+  }
+
+  function entrar(servicio) {
+    $("r-ingreso-aviso").textContent = "";
+    raiz.Ingreso.entrar(servicio).catch(function (e) { $("r-ingreso-aviso").textContent = raiz.Ingreso.mensaje(e); });
+  }
+
   function iniciar() {
+    $("r-usuario").value = CONFIG.usuario || "";
+    $("r-acepto").addEventListener("change", permitirIngreso);
+    $("r-google").addEventListener("click", function () { entrar("google"); });
+    $("r-github").addEventListener("click", function () { entrar("github"); });
+    $("r-salir").addEventListener("click", function () { raiz.Ingreso.salir(); });
     var guardado = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
     $("r-url").value = guardado("remoto.url") || CONFIG.url || "";
     $("r-banco").value = guardado("remoto.banco") || CONFIG.banco || "banco1";
@@ -202,13 +340,14 @@
     $("r-pedir").addEventListener("click", function () { enviar("PEDIR"); });
     $("r-soltar").addEventListener("click", function () { enviar("PARO"); enviar("SOLTAR"); });
     $("r-aplicar").addEventListener("click", function () { ordenesDelExperimento().forEach(enviar); });
-    $("r-inicio").addEventListener("click", function () { muestras = []; enviar("INICIO"); });
+    $("r-inicio").addEventListener("click", function () { muestras = []; corrida = []; enviar("INICIO"); });
     $("r-paro").addEventListener("click", function () { enviar("PARO"); });
     $("r-ref").addEventListener("input", function () { $("r-ref-v").textContent = G.fmt(this.value, 1) + " V"; });
     $("r-ref-v").textContent = G.fmt($("r-ref").value, 1) + " V";
     var freno = function () { var x = Number($("r-freno").value); $("r-freno-v").textContent = x ? String(x) : "sin freno"; };
     $("r-freno").addEventListener("input", freno);
     freno();
+    iniciarPracticas();
     window.addEventListener("pagehide", desconectar);
     setInterval(bombear, ESPACIO_MS);
     actualizar();
@@ -216,7 +355,7 @@
   }
 
   function mostrar() {
-    if (!visible) { visible = true; requestAnimationFrame(cuadro); }
+    if (!visible) { visible = true; prepararIngreso(); requestAnimationFrame(cuadro); }
   }
   function ocultar() { visible = false; }
 
