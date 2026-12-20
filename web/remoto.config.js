@@ -7,10 +7,11 @@ window.REMOTO_CONFIG = {
   url: "wss://r7f6f1f1.aka.us-east-1.emqxsl.com:8084/mqtt",
   banco: "banco1",
   usuario: "estudiante",
-  servicios: ["google", "github"],
+  // Los que estén activos en Firebase: "google", "github", "microsoft".
+  servicios: ["google"],
   firebase: {
-    apiKey: "AIzaSyC776zn2KpU5pzKOEAxt_lONGYLkqFz1W4",
-    authDomain: "flp-viewer-ayuda-cardel-f072c.firebaseapp.com",
-    projectId: "flp-viewer-ayuda-cardel-f072c"
+    apiKey: "AIzaSyDaGJ5dCJxUpnzNubg4V1fbJPVG-p4qSs8",
+    authDomain: "labremoto-cardel.firebaseapp.com",
+    projectId: "labremoto-cardel"
   }
 };

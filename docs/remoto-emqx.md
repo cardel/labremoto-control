@@ -52,7 +52,7 @@ detiene tras 30 días seguidos sin clientes conectados.
 ## Cuentas de los estudiantes
 
 Hay dos controles. La clave del curso (usuario `estudiante`) abre la conexión con el
-broker, y la cuenta de Google o GitHub da derecho al turno:
+broker, y la cuenta personal da derecho al turno:
 
 1. La página pide el consentimiento y abre el ingreso de Firebase
    ([`web/js/ingreso.js`](../web/js/ingreso.js)).
@@ -64,12 +64,27 @@ broker, y la cuenta de Google o GitHub da derecho al turno:
 4. Al cerrar cada turno anota la hora, la duración, el nombre y el correo en
    `~/.labremoto/turnos.csv`, con permisos `600`, en el equipo donde corre el banco.
 
-Es el mismo proyecto de Firebase de FLP Assistant. No tiene cuenta de facturación, así
-que no puede generar cobros. Un permiso emitido en una página vale también en la otra
-mientras dura. El dominio de la página tiene que estar en **Authentication**,
-**Settings**, **Authorized domains** de la consola de Firebase. Al arrancar, el
-banco recupera de ese archivo lo que cada persona usó en el día. `--minutos-persona` y
-`--horas-dia` cambian los topes.
+El proyecto de Firebase es `labremoto-cardel`, solo para este laboratorio. No tiene cuenta de
+facturación, así que no puede generar cobros. El dominio de la página tiene que estar en
+**Authentication**, **Settings**, **Authorized domains** de la consola de Firebase. Al
+arrancar, el banco recupera del registro de turnos lo que cada persona usó en el día.
+`--minutos-persona` y `--horas-dia` cambian los topes.
+
+### Agregar otro servicio de ingreso
+
+La página y el banco ya saben entrar con Google, GitHub y Microsoft. Para activar uno:
+
+1. Registra una aplicación en el servicio. En GitHub es **Settings**, **Developer settings**,
+   **OAuth Apps**; en Microsoft, **App registrations** del centro de administración de Entra.
+   La dirección de retorno es `https://labremoto-cardel.firebaseapp.com/__/auth/handler`.
+2. En Firebase, **Authentication**, **Sign-in method**, activa el servicio y escribe allí el
+   identificador y el secreto de la aplicación. El secreto no va en el repositorio.
+3. Agrega el servicio a `servicios` en [`web/remoto.config.js`](../web/remoto.config.js).
+
+Para un servicio distinto de esos tres hay que agregarlo también a `SERVICIOS` en
+`web/js/ingreso.js` y a `PROVEEDORES` en `src/labremoto/identidad.py`. Cada servicio nuevo le
+da a una misma persona otra cuenta y otros 30 minutos; el tope de 6 horas al día entre
+todos se mantiene.
 
 `--sin-identidad` quita este control y es solo para probar con un broker local.
 
