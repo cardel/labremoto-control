@@ -8,7 +8,7 @@ window.REMOTO_CONFIG = {
   banco: "banco1",
   usuario: "estudiante",
   // Los que estén activos en Firebase: "google", "github", "microsoft".
-  servicios: ["google"],
+  servicios: ["google", "github"],
   firebase: {
     apiKey: "AIzaSyDaGJ5dCJxUpnzNubg4V1fbJPVG-p4qSs8",
     authDomain: "labremoto-cardel.firebaseapp.com",
